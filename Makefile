@@ -50,14 +50,8 @@ docs: ## build docs
 ##@ Utility
 .PHONY: clean
 clean: ## Delete all temporary files
-	rm -rf .pytest_cache
-	rm -rf **/.pytest_cache
-	rm -rf .mypy_cache
-	rm -rf .ruff_cache
-	rm -rf __pycache__
-	rm -rf **/__pycache__
-	rm -rf build
-	rm -rf dist
+	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +
+	rm -rf build dist
 	rm -f .coverage
 
 .PHONY: install
