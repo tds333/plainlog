@@ -11,7 +11,7 @@ Public API: `from plainlog import logger`. Entrypoint: `src/plainlog/__init__.py
 |---------|------|
 | `make test` | Run tests (current Python) |
 | `make test-cov` | Tests + coverage report |
-| `make test-all` | Run across all supported Python versions (3.10–3.15, incl. free-threaded) |
+| `make test-all` | Run across all supported Python versions (3.11–3.15, incl. free-threaded) |
 | `make lint` | `uvx ruff check src/` |
 | `make format` | `uvx ruff format src/` |
 | `make type-check` | `uvx ty check src/` |

@@ -303,10 +303,10 @@ class Logger:
                 module_name = frame.f_globals["__name__"]
                 names.append(module_name)
                 code = frame.f_code
-                # co_qualname (3.11+) keeps the class/nesting prefix so a
-                # method is named "module.Class.method"; fall back to co_name
-                # on 3.10. Drop "<locals>" frame markers for readable names.
-                qualname = getattr(code, "co_qualname", code.co_name)
+                # co_qualname keeps the class/nesting prefix so a method is
+                # named "module.Class.method". Drop "<locals>" frame markers
+                # for readable names.
+                qualname = code.co_qualname
                 qualname = qualname.replace(".<locals>.", ".")
                 if qualname and qualname != "<module>":
                     names.append(qualname)

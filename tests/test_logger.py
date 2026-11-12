@@ -392,8 +392,7 @@ def test_logger_new_auto_name() -> None:
     assert "test_logger_new_auto_name" in log.name
 
 
-# co_qualname exists from 3.11 on; PEP 709 inlines comprehensions from 3.12 on.
-_HAS_QUALNAME = sys.version_info >= (3, 11)
+# PEP 709 inlines comprehensions from 3.12 on.
 _HAS_INLINED_COMPREHENSIONS = sys.version_info >= (3, 12)
 
 
@@ -424,48 +423,26 @@ def _comprehension_site() -> str:
 
 
 def test_logger_new_auto_name_method() -> None:
-    if _HAS_QUALNAME:
-        expected = f"{__name__}._NameTarget.method"
-    else:
-        expected = f"{__name__}.method"
-
-    assert _NameTarget().method() == expected
+    assert _NameTarget().method() == f"{__name__}._NameTarget.method"
 
 
 def test_logger_new_auto_name_staticmethod() -> None:
-    if _HAS_QUALNAME:
-        expected = f"{__name__}._NameTarget.static_method"
-    else:
-        expected = f"{__name__}.static_method"
-
-    assert _NameTarget.static_method() == expected
+    assert _NameTarget.static_method() == f"{__name__}._NameTarget.static_method"
 
 
 def test_logger_new_auto_name_nested_function() -> None:
-    if _HAS_QUALNAME:
-        expected = f"{__name__}._nested_outer.inner"
-    else:
-        expected = f"{__name__}.inner"
-
-    assert _nested_outer() == expected
+    assert _nested_outer() == f"{__name__}._nested_outer.inner"
 
 
 def test_logger_new_auto_name_lambda() -> None:
-    if _HAS_QUALNAME:
-        expected = f"{__name__}._lambda_site.<lambda>"
-    else:
-        expected = f"{__name__}.<lambda>"
-
-    assert _lambda_site() == expected
+    assert _lambda_site() == f"{__name__}._lambda_site.<lambda>"
 
 
 def test_logger_new_auto_name_comprehension() -> None:
     if _HAS_INLINED_COMPREHENSIONS:
         expected = f"{__name__}._comprehension_site"
-    elif _HAS_QUALNAME:
-        expected = f"{__name__}._comprehension_site.<listcomp>"
     else:
-        expected = f"{__name__}.<listcomp>"
+        expected = f"{__name__}._comprehension_site.<listcomp>"
 
     assert _comprehension_site() == expected
 

@@ -167,7 +167,8 @@ log.info("after context")
 ## Child Loggers
 
 Use `new()` to create a child logger. The name
-is auto-detected from the caller's module and function.
+is auto-detected from the caller's qualified name.
+If top level, this is the module name.
 
 ```python
 from plainlog import logger
