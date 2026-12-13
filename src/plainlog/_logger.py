@@ -12,7 +12,7 @@ from contextvars import ContextVar, Token
 from copy import copy
 from multiprocessing import current_process
 from queue import SimpleQueue
-from threading import Event, Thread, current_thread
+from threading import Event, Lock, Thread, current_thread
 from time import time
 from typing import (
     Any,
@@ -111,6 +111,7 @@ class Core:
             target=self._worker, daemon=True, name="plainlog-worker"
         )
         self._started: bool = False
+        self._start_lock: Lock = Lock()
 
     @property
     def processors(self) -> tuple[UniversalProcessorProtocol, ...]:
@@ -198,8 +199,11 @@ class Core:
             self.join()
 
     def _start_worker(self) -> None:
-        self._thread.start()
-        self._started = True
+        with self._start_lock:
+            if self._started:
+                return
+            self._thread.start()
+            self._started = True
 
     def _worker(self) -> None:
         queue_get = self._queue.get
@@ -534,6 +538,8 @@ def _reset_for_fork() -> None:
         return
 
     logger_core._queue = SimpleQueue()
+    # The forked child may have inherited the lock in a held state.
+    logger_core._start_lock = Lock()
     logger_core._thread = Thread(
         target=logger_core._worker, daemon=True, name="plainlog-worker"
     )

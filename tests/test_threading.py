@@ -76,6 +76,84 @@ def test_concurrent_reconfigure_and_log() -> None:
     assert handler.count > 0
 
 
+def test_concurrent_first_configure_is_race_free() -> None:
+    # Regression test for the unsynchronised first-start race: several threads
+    # calling configure() for the first time used to reach Thread.start() on
+    # the same Thread object. The window is tiny on GIL builds but the
+    # free-threaded interpreter reproduces it within a few rounds.
+    for _ in range(20):
+        core = Core()
+        handler = CountingHandler()
+        barrier = threading.Barrier(4)
+        errors: list[BaseException] = []
+        errors_lock = threading.Lock()
+
+        def configure() -> None:
+            try:
+                barrier.wait()
+                core.configure(processors=[handler], level="DEBUG")
+            except BaseException as exc:  # noqa: BLE001 - collected for assertion
+                with errors_lock:
+                    errors.append(exc)
+
+        threads = [threading.Thread(target=configure) for _ in range(4)]
+        try:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+            assert errors == []
+            assert core.is_alive()
+            assert core._started is True
+
+            Logger(core=core, name="t").info("after race")
+            core.wait_for_processed(2)
+            assert handler.count >= 1
+        finally:
+            core.shutdown()
+
+
+def test_start_worker_twice_starts_once() -> None:
+    core = Core()
+    try:
+        core._start_worker()
+        core._start_worker()
+
+        assert core.is_alive()
+        assert core._started is True
+    finally:
+        core.shutdown()
+
+
+class _FailingStartThread:
+    def __init__(self) -> None:
+        self.attempts = 0
+
+    def start(self) -> None:
+        self.attempts += 1
+        if self.attempts == 1:
+            raise RuntimeError("can't start new thread")
+
+
+def test_start_worker_failure_allows_retry() -> None:
+    core = Core()
+    real_thread = core._thread
+    core._thread = _FailingStartThread()  # type: ignore[assignment]
+    try:
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            core._start_worker()
+        assert core._started is False
+
+        core._thread = real_thread
+        core._start_worker()
+        assert core.is_alive()
+        assert core._started is True
+    finally:
+        core._thread = real_thread
+        core.shutdown()
+
+
 def test_core_starts_worker_lazily() -> None:
     core = Core()
     try:
