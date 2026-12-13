@@ -1,16 +1,10 @@
-# Processors, Formatters & Handlers
+# Processors
 
 Processors live in `plainlog.processors`:
 
-- **Processors** transform a log record in the Core's background thread.
-- **Formatters** are processors that render a record into a string, stored in
-  ``record["formatted_message"]``.
-- **Handlers** are processors that perform output.
+**Processors** transform or handle a log record in the Core's background thread.
 
-But overall they are simply processors with the same interface.
-Naming is just there to clarify what they do.
-
-Every processor is a callable with the signature `__call__(record: Record) -> Record` and
+Every processor is a callable (function or class) with the signature `__call__(record: Record) -> Record` and
 may optionally provide a `close()` method for cleanup:
 
 - **`__call__(record: Record) -> Record`** — runs in the Core's background thread after
@@ -19,7 +13,7 @@ may optionally provide a `close()` method for cleanup:
 - **`close()`** — cleanup resources (close files, wait for futures, etc.). Optional.
 
 Processors are configured as a Sequence and run in order. A typical setup is a
-formatter followed by a handler:
+formatting processor followed by a processor doing the output:
 
 ```python
 from plainlog import configure_log
@@ -30,7 +24,7 @@ configure_log(processors=[SimpleFormatter(), Stream()])
 
 ## Record Keys
 
-A record is a plain `dict`. Its keys come from the logger, from optional
+A log record is a plain `dict`. Its keys come from the logger, from optional
 features such as caller info, and from processors that run in the pipeline. The
 type aliases and the canonical key lists are documented in
 [Base Types](base.md#record-keys).
