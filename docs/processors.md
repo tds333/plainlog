@@ -61,11 +61,11 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | Processor | Reads | Writes |
 |-----------|-------|--------|
 | `format_message` | `msg` and every other field (as `.format()` arguments) | `message` (if missing) |
-| `SimpleFormatter` | `created`, `message`/`msg`, any field named in `fmt` | `formatted_message` |
+| `SimpleFormatter` | `created`, `message`/`msg`, `exception`, any field named in `fmt` | `formatted_message` |
 | `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, and its `additional_keys` | `formatted_message` (the level is emitted as `level_no`) |
 | `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_message` |
 | `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_message`, then `message`, then `msg`) | — |
-| `WrapStandardHandler` | `name`, `level`, `line`, `function`, `exception`, the rendered message | — |
+| `WrapStandardHandler` | `name`, `level`, `line`, `function`, `file_path`/`path`, `thread_id`, `thread_name`, `process_id`, `process_name`, `created`, `exception`, the rendered message | — |
 | `FingersCrossed` | `level` | — |
 | `filter_None`, `filter_by_name`, `allow_by_name`, `FilterList` | `name` | — |
 | `filter_by_level`, `WhitelistLevel` | `name`, `level` | — |
@@ -85,7 +85,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Formatter | Description |
 |-----------|-------------|
-| [`SimpleFormatter`](#simpleformatter) | Single-line format with timestamp and level |
+| [`SimpleFormatter`](#simpleformatter) | Single-line format with timestamp, level and traceback |
 | [`JsonFormatter`](#jsonformatter) | Serializes a record as JSON string |
 
 !!! note
@@ -99,7 +99,9 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
     `created`, `level_name`, `level_no`, `process_id`, `process_name`) plus any
     keys named in its `additional_keys` argument. User-supplied fields are
     **not** included automatically; list them in `additional_keys` or use a
-    formatter that renders the whole record.
+    formatter that renders the whole record. Exception payloads contain the
+    exception `type` and `value`, a `traceback` boolean, and the rendered
+    stack trace as `traceback_text` (`null` when no traceback is available).
 
 ### Output Handlers
 
@@ -138,8 +140,8 @@ All of these are available from ``plainlog.processors``.
 
 !!! note
     `format_message` is a helper, not a required pipeline step: `SimpleFormatter`,
-    `JsonFormatter` and `ConsoleRenderer` already fill ``record["message"]``
-    internally. Add it explicitly only when a handler has no formatter in front
+    `JsonFormatter` and `ConsoleRenderer` all render the message themselves.
+    Add it explicitly only when an output processor has no formatter in front
     of it, for example `SubProcessor([format_message, Stream()])`.
 
 ## Usage

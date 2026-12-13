@@ -15,6 +15,7 @@ import pathlib
 import stat
 import sys
 import time
+import traceback
 from asyncio import CancelledError
 from collections import deque
 from concurrent.futures import Future
@@ -362,6 +363,16 @@ class SimpleFormatter:
         data["datetime"] = datetime.fromtimestamp(data.pop("created"), tz=timezone.utc)
         format_message(data)
         message = self._fmt.format_map(data)
+
+        exception = record.get("exception")
+        if exception is not None:
+            traceback_text = "".join(
+                traceback.format_exception(
+                    exception.type, exception.value, exception.traceback
+                )
+            ).rstrip("\n")
+            message += "\n" + traceback_text
+
         record["formatted_message"] = message
 
         return record
@@ -403,10 +414,18 @@ class JsonFormatter:
         exception = record.get("exception")
 
         if exception is not None:
+            traceback_text = None
+            if exception.traceback is not None:
+                traceback_text = "".join(
+                    traceback.format_exception(
+                        exception.type, exception.value, exception.traceback
+                    )
+                ).rstrip("\n")
             exception = {
                 "type": None if exception.type is None else exception.type.__name__,
                 "value": exception.value,
                 "traceback": bool(exception.traceback),
+                "traceback_text": traceback_text,
             }
         record = eval_lambda_dict(record)
         format_message(record)
@@ -514,9 +533,15 @@ class WrapStandardHandler:
     """Wraps a stdlib ``logging.Handler`` to receive plainlog records.
 
     Converts plainlog record dicts into ``logging.LogRecord`` instances
-    and forwards them to the wrapped handler. Caller info keys
-    (``file_path`` or ``path``, ``line``, ``function``) are forwarded
-    when present.
+    and forwards them to the wrapped handler.
+
+    The rendered message is used as the log message. A record's
+    ``exception`` is attached as ``exc_info`` so the stdlib formatter renders
+    the traceback — unless the message already contains one (a plainlog
+    renderer ran before this handler), which avoids duplication. Caller info
+    and origin metadata (``file_path`` or ``path``, ``line``, ``function``,
+    ``thread_id``/``thread_name``, ``process_id``/``process_name``,
+    ``created``) are forwarded when present.
 
     Args:
         handler: A stdlib ``logging.Handler`` instance.
@@ -533,6 +558,10 @@ class WrapStandardHandler:
     def __call__(self, record: Record) -> Record:
         message = get_formatted_message(record)
         exc = record.get("exception")
+        if exc is not None and "Traceback (most recent call last)" in message:
+            # A plainlog renderer already embedded the traceback in the
+            # message; let the stdlib formatter skip re-rendering it.
+            exc = None
         file_path = str(record.get("file_path") or record.get("path") or "")
         lrecord = self.factory(
             record["name"],
@@ -541,11 +570,22 @@ class WrapStandardHandler:
             record.get("line", 0),
             message,
             (),
-            (exc.type, exc.value, exc.traceback) if exc else None,
+            (exc.type, exc.value, exc.traceback) if exc is not None else None,
             record.get("function", ""),
         )
-        if exc:
-            lrecord.exc_text = "\n"
+        for attribute, key in (
+            ("thread", "thread_id"),
+            ("threadName", "thread_name"),
+            ("process", "process_id"),
+            ("processName", "process_name"),
+        ):
+            value = record.get(key)
+            if value is not None:
+                setattr(lrecord, attribute, value)
+        created = record.get("created")
+        if created is not None:
+            lrecord.created = created
+            lrecord.msecs = (created - int(created)) * 1000
         self._handler.handle(lrecord)
 
         return record

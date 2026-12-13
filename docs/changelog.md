@@ -7,6 +7,24 @@
 - Dropped Python 3.10 support. Python 3.11 is now the minimum supported
   version.
 
+### Fixed
+
+- Concurrent first-time configuration no longer races on worker startup:
+  `Core` starts its worker under a lock, so simultaneous
+  `configure_log()`/`Core.configure()` calls cannot raise
+  `RuntimeError: thread already started`. The lock is re-armed in a forked
+  child.
+- `SimpleFormatter` (the `default` profile) now appends the exception
+  traceback, matching stdlib `Formatter`. Previously `logger.exception(...)`
+  printed only the message.
+- `JsonFormatter` exception payloads now include the rendered stack trace as
+  `traceback_text`, next to the existing `traceback` boolean.
+- `WrapStandardHandler` now forwards `thread_id`, `thread_name`,
+  `process_id`, `process_name`, and `created` from the record instead of
+  reporting the Core worker's thread and current time. It no longer suppresses
+  tracebacks unconditionally: the stdlib formatter renders them unless the
+  plainlog message already contains one.
+
 ## 0.11.0 - 2026-11-07
 
 ### Changed

@@ -18,6 +18,7 @@ from plainlog._base import Record, RecordException
 from plainlog._logger import LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO
 from plainlog.processors import (
     AsyncBridge,
+    ConsoleRenderer,
     FileWriter,
     FilterList,
     FingersCrossed,
@@ -622,6 +623,29 @@ class TestSimpleFormatter:
 
         assert result["formatted_message"].endswith("value 5")
 
+    def test_appends_traceback(self) -> None:
+        sf = SimpleFormatter()
+        log_record = make_record_with_context("boom")
+        try:
+            raise ValueError("bad")
+        except ValueError:
+            log_record["exception"] = RecordException(*sys.exc_info())
+
+        out = sf(log_record)["formatted_message"]
+
+        assert "boom\nTraceback (most recent call last):" in out
+        assert "ValueError: bad" in out
+        assert not out.endswith("\n")
+
+    def test_appends_empty_exception_like_stdlib(self) -> None:
+        sf = SimpleFormatter()
+        log_record = make_record_with_context("boom")
+        log_record["exception"] = RecordException(None, None, None)
+
+        out = sf(log_record)["formatted_message"]
+
+        assert out.endswith("NoneType: None")
+
 
 class TestJsonFormatter:
     def test_call(self) -> None:
@@ -656,6 +680,32 @@ class TestJsonFormatter:
         record["custom_key"] = "val"
         result = json.loads(f(record)["formatted_message"])
         assert result["custom_key"] == "val"
+
+    def test_exception_includes_traceback_text(self) -> None:
+        f = JsonFormatter()
+        record = make_record_with_context("boom")
+        try:
+            raise ValueError("bad")
+        except ValueError:
+            record["exception"] = RecordException(*sys.exc_info())
+
+        exception = json.loads(f(record)["formatted_message"])["exception"]
+
+        assert exception["traceback"] is True
+        assert exception["traceback_text"].startswith(
+            "Traceback (most recent call last):"
+        )
+        assert "ValueError: bad" in exception["traceback_text"]
+
+    def test_exception_without_traceback_has_null_text(self) -> None:
+        f = JsonFormatter()
+        record = make_record_with_context("boom")
+        record["exception"] = RecordException(ValueError, ValueError("bad"), None)
+
+        exception = json.loads(f(record)["formatted_message"])["exception"]
+
+        assert exception["traceback"] is False
+        assert exception["traceback_text"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -773,7 +823,49 @@ class TestWrapStandardHandler:
 
         assert records[0].pathname == "/tmp/example.py"
 
-    def test_call_with_exception(self, capsys: pytest.CaptureFixture[str]) -> None:
+    def test_missing_created_keeps_factory_timestamp(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello")
+        del record["created"]
+
+        h(record)
+
+        assert records[0].created > 0
+
+    def test_forwards_origin_metadata(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello")
+        record.update(
+            process_id=12345,
+            process_name="orig-process",
+            thread_id=999,
+            thread_name="orig-thread",
+            created=1000000.0,
+        )
+
+        h(record)
+
+        lrecord = records[0]
+        assert lrecord.process == 12345
+        assert lrecord.processName == "orig-process"
+        assert lrecord.thread == 999
+        assert lrecord.threadName == "orig-thread"
+        assert lrecord.created == 1000000.0
+        assert lrecord.msecs == 0.0
+
+    def test_call_with_exception(self) -> None:
         buf = io.StringIO()
         std = logging.StreamHandler(buf)
         std.setFormatter(logging.Formatter("%(message)s"))
@@ -787,11 +879,31 @@ class TestWrapStandardHandler:
         except ValueError:
             exc_info = sys.exc_info()
             record["exception"] = RecordException(*exc_info)
-        capsys.readouterr()
+
         h(record)
-        err_output = capsys.readouterr().err.split("\n")[0]
-        assert "Logging error" in err_output or err_output == ""
-        assert h is not None
+
+        output = buf.getvalue()
+        assert "Traceback (most recent call last)" in output
+        assert "ValueError: boom" in output
+        assert "Logging error" not in output
+
+    def test_does_not_duplicate_rendered_traceback(self) -> None:
+        buf = io.StringIO()
+        std = logging.StreamHandler(buf)
+        std.setFormatter(logging.Formatter("%(message)s"))
+        h = WrapStandardHandler(std)
+        record = make_record_with_context("boom")
+        try:
+            raise ValueError("bad")
+        except ValueError:
+            record["exception"] = RecordException(*sys.exc_info())
+        record = ConsoleRenderer(colors=False)(record)
+
+        h(record)
+
+        output = buf.getvalue()
+        assert output.count("Traceback (most recent call last)") == 1
+        assert "ValueError: bad" in output
 
 
 class TestFingersCrossed:
