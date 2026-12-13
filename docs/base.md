@@ -32,6 +32,9 @@ throughout the library.
 
 ## Record Keys
 
+For an overview of which key is read or written by which processor, see
+[Record Keys](processors.md#record-keys) in the processors documentation.
+
 Core keys:
 
 - `level`

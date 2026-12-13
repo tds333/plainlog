@@ -28,6 +28,63 @@ from plainlog.processors import SimpleFormatter, Stream
 configure_log(processors=[SimpleFormatter(), Stream()])
 ```
 
+## Record Keys
+
+A record is a plain `dict`. Its keys come from the logger, from optional
+features such as caller info, and from processors that run in the pipeline. The
+type aliases and the canonical key lists are documented in
+[Base Types](base.md#record-keys).
+
+### Keys set by the logger
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `level` | `int` | Numeric log level, e.g. `20` |
+| `level_name` | `str` | Human-readable level name, e.g. `"INFO"` |
+| `msg` | `Any` | Raw message; may be a format template or a non-string value |
+| `name` | `str \| None` | Logger name |
+| `created` | `float` | Creation time as an epoch timestamp |
+| `process_id` | `int` | Process id |
+| `process_name` | `str` | Process name |
+| `exception` | `RecordException \| None` | Exception info (`type`, `value`, `traceback`) when `exc_info=True` |
+
+Keyword arguments passed to `log.debug()`, `log.info()`, etc. are stored
+directly on the record — there is no `extra` dict. With `caller_info=True` the
+logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
+`module`, `file_name`, `file_path`, `thread_id` and `thread_name`.
+
+### Keys added during processing
+
+| Key | Type | Added by |
+|-----|------|----------|
+| `message` | `str` | `format_message` or `ConsoleRenderer`, only when it is missing |
+| `formatted_message` | `str` | `SimpleFormatter`, `JsonFormatter` or `ConsoleRenderer` |
+| `processor_error_message` | `str` | The Core, when a processor raises |
+| `processor_error_name_repr` | `str` | The Core, when a processor raises |
+
+### Keys read and written by processors
+
+| Processor | Reads | Writes |
+|-----------|-------|--------|
+| `format_message` | `msg` and every other field (as `.format()` arguments) | `message` (if missing) |
+| `SimpleFormatter` | `created`, `message`/`msg`, any field named in `fmt` | `formatted_message` |
+| `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, and its `additional_keys` | `formatted_message` (the level is emitted as `level_no`) |
+| `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_message` |
+| `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_message`, then `message`, then `msg`) | — |
+| `WrapStandardHandler` | `name`, `level`, `line`, `function`, `exception`, the rendered message | — |
+| `FingersCrossed` | `level` | — |
+| `filter_None`, `filter_by_name`, `allow_by_name`, `FilterList` | `name` | — |
+| `filter_by_level`, `WhitelistLevel` | `name`, `level` | — |
+| `print_processor_error` | `processor_error_message`, `processor_error_name_repr` | — |
+| `redact_fields`, `redact_by_pattern` | every key and value, recursively | masks matching values |
+| `SubProcessor` | the whole record (a copy) | whatever its child processors write |
+
+!!! note
+    `get_formatted_message` picks `formatted_message` first, then `message`,
+    and finally the raw `msg`. Since `formatted_message` is produced by the
+    formatters, a formatter has to run before an output handler to get
+    formatted output.
+
 ## Built-in Processors
 
 ### Formatters

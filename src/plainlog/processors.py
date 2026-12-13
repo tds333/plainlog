@@ -514,7 +514,9 @@ class WrapStandardHandler:
     """Wraps a stdlib ``logging.Handler`` to receive plainlog records.
 
     Converts plainlog record dicts into ``logging.LogRecord`` instances
-    and forwards them to the wrapped handler.
+    and forwards them to the wrapped handler. Caller info keys
+    (``file_path`` or ``path``, ``line``, ``function``) are forwarded
+    when present.
 
     Args:
         handler: A stdlib ``logging.Handler`` instance.
@@ -531,7 +533,7 @@ class WrapStandardHandler:
     def __call__(self, record: Record) -> Record:
         message = get_formatted_message(record)
         exc = record.get("exception")
-        file_path = record["file"].path if "file" in record else ""
+        file_path = str(record.get("file_path") or record.get("path") or "")
         lrecord = self.factory(
             record["name"],
             record["level"],

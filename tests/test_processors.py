@@ -727,7 +727,7 @@ class TestWrapStandardHandler:
         std = logging.StreamHandler(sys.stdout)
         h = WrapStandardHandler(std)
         record = make_record_with_context("wrapped")
-        record["file"] = type("F", (), {"path": __file__})()
+        record["file_path"] = __file__
         record["line"] = 1
         record["function"] = "test_func"
         result = h(record)
@@ -738,13 +738,48 @@ class TestWrapStandardHandler:
         h = WrapStandardHandler(std)
         h.close()
 
+    def test_uses_file_path_from_caller_info(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello")
+        record["file_path"] = "/tmp/example.py"
+        record["line"] = 42
+        record["function"] = "do_thing"
+
+        h(record)
+
+        lrecord = records[0]
+        assert lrecord.pathname == "/tmp/example.py"
+        assert lrecord.lineno == 42
+        assert lrecord.funcName == "do_thing"
+
+    def test_falls_back_to_path_key(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello")
+        record["path"] = Path("/tmp/example.py")
+
+        h(record)
+
+        assert records[0].pathname == "/tmp/example.py"
+
     def test_call_with_exception(self, capsys: pytest.CaptureFixture[str]) -> None:
         buf = io.StringIO()
         std = logging.StreamHandler(buf)
         std.setFormatter(logging.Formatter("%(message)s"))
         h = WrapStandardHandler(std)
         record = make_record_with_context("exc")
-        record["file"] = type("F", (), {"path": __file__})()
+        record["file_path"] = __file__
         record["line"] = 2
         record["function"] = "exc_test"
         try:
