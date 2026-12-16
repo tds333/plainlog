@@ -20,7 +20,7 @@ _IS_WINDOWS = sys.platform == "win32"
 _EVENT_WIDTH = 40  # pad the event name to so many characters
 
 _EXCLUDE_KEYS = frozenset(
-    KNOWN_KEYS + ADDITIONAL_KNOWN_KEYS + ("message", "formatted_message")
+    KNOWN_KEYS + ADDITIONAL_KNOWN_KEYS + ("message", "formatted_record")
 )
 
 
@@ -121,7 +121,7 @@ class ConsoleRenderer:
     """Developer-friendly colored renderer for plainlog records.
 
     Renders the record's message, level, logger name, timestamp, and remaining
-    key-value pairs into ``record["formatted_message"]``. Instances are used as
+    key-value pairs into ``record["formatted_record"]``. Instances are used as
     ordinary processors and run in the Core thread.
 
     Args:
@@ -142,7 +142,7 @@ class ConsoleRenderer:
         log_name: Include the logger name in the output. Defaults to ``True``.
 
     Attributes:
-        formatted_message: The rendered output is stored on this record key.
+        formatted_record: The rendered output is stored on this record key.
     """
 
     def __init__(
@@ -268,7 +268,7 @@ class ConsoleRenderer:
         if exc is not None:
             self._exception_formatter(sio, (exc.type, exc.value, exc.traceback))
 
-        record["formatted_message"] = sio.getvalue()
+        record["formatted_record"] = sio.getvalue()
 
         return record
 

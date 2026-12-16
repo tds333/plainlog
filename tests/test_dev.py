@@ -100,7 +100,7 @@ class TestConsoleRenderer:
 
         out = r(
             make_record(name="test_logger", msg="test message", key1="val1", key2=42)
-        )["formatted_message"]
+        )["formatted_record"]
         assert "test message" in out
         assert "key1" in out
         assert "val1" in out
@@ -109,74 +109,74 @@ class TestConsoleRenderer:
     def test_no_timestamp(self) -> None:
         r = ConsoleRenderer()
         out = r(make_record("test message", name="test_logger", created=None))[
-            "formatted_message"
+            "formatted_record"
         ]
         assert "test message" in out
 
     def test_no_level(self) -> None:
         r = ConsoleRenderer()
         out = r(make_record("test message", name="test_logger", level_name=None))[
-            "formatted_message"
+            "formatted_record"
         ]
         assert "test message" in out
 
     def test_short_level(self) -> None:
         r = ConsoleRenderer()
         out = r(make_record("test message", name="test_logger", level=LEVEL_INFO))[
-            "formatted_message"
+            "formatted_record"
         ]
         assert "[I]" in out
 
     def test_long_level_display(self) -> None:
         r = ConsoleRenderer(short_level=False)
         out = r(make_record("test message", name="test_logger", level=LEVEL_INFO))[
-            "formatted_message"
+            "formatted_record"
         ]
         assert "INFO " in out
 
     def test_omits_log_name(self) -> None:
         r = ConsoleRenderer(log_name=False)
-        out = r(make_record("test message", name="test_logger"))["formatted_message"]
+        out = r(make_record("test message", name="test_logger"))["formatted_record"]
         assert "test_logger" not in out
 
     def test_no_extra(self) -> None:
         r = ConsoleRenderer()
-        out = r(make_record("test message", name="test_logger"))["formatted_message"]
+        out = r(make_record("test message", name="test_logger"))["formatted_record"]
         assert "test message" in out
 
     def test_no_event_padding_without_extra_or_name(self) -> None:
         r = ConsoleRenderer()
-        out = r(make_record("test message", name=None))["formatted_message"]
+        out = r(make_record("test message", name=None))["formatted_record"]
         assert out
 
     def test_sort_keys_default_sorted(self) -> None:
         r = ConsoleRenderer(colors=False)
         out = r(
             make_record("test message", name="m", zzz="2", aaa="3", mmm="1")
-        )["formatted_message"]
+        )["formatted_record"]
         assert out.index("aaa=") < out.index("mmm=") < out.index("zzz=")
 
     def test_sort_keys_false_preserves_record_order(self) -> None:
         r = ConsoleRenderer(colors=False, sort_keys=False)
         out = r(
             make_record("test message", name="m", zzz="2", aaa="3", mmm="1")
-        )["formatted_message"]
+        )["formatted_record"]
         assert out.index("zzz=") < out.index("aaa=") < out.index("mmm=")
 
     def test_non_string_event(self) -> None:
         r = ConsoleRenderer()
-        out = r(make_record(msg={"a": 1}))["formatted_message"]
+        out = r(make_record(msg={"a": 1}))["formatted_record"]
         assert "{'a': 1}" in out
 
     def test_literal_braces_event(self) -> None:
         r = ConsoleRenderer()
-        out = r(make_record(msg="literal {} braces"))["formatted_message"]
+        out = r(make_record(msg="literal {} braces"))["formatted_record"]
         assert "literal {} braces" in out
 
     def test_preset_message_takes_precedence_over_msg(self) -> None:
         r = ConsoleRenderer()
         out = r(make_record("ignored", name="test_logger", message="preset"))[
-            "formatted_message"
+            "formatted_record"
         ]
         assert "preset" in out
         assert "ignored" not in out
@@ -191,7 +191,7 @@ class TestConsoleRenderer:
                 name="test_logger",
                 exception=RecordException(*sys.exc_info()),
             )
-            out = r(rec)["formatted_message"]
+            out = r(rec)["formatted_record"]
         assert "ValueError" in out
         assert "test error" in out
 
@@ -202,7 +202,7 @@ class TestConsoleRenderer:
             name="test_logger",
             exception=RecordException(ValueError, ValueError("x"), None),
         )
-        out = r(rec)["formatted_message"]
+        out = r(rec)["formatted_record"]
         assert out
         assert "ValueError" in out
 
@@ -213,13 +213,13 @@ class TestConsoleRenderer:
             name="test_logger",
             exception=RecordException(RuntimeError, RuntimeError("boom"), None),
         )
-        out = r(rec)["formatted_message"]
+        out = r(rec)["formatted_record"]
         assert "RuntimeError" in out
 
     def test_stack(self) -> None:
         r = ConsoleRenderer()
         rec = make_record("test message", name="test_logger", stack="Traceback ...")
-        out = r(rec)["formatted_message"]
+        out = r(rec)["formatted_record"]
         assert "Traceback" in out
 
     def test_stack_and_exception(self) -> None:
@@ -230,7 +230,7 @@ class TestConsoleRenderer:
             stack="Traceback ...",
             exception=RecordException(ValueError, ValueError("x"), None),
         )
-        out = r(rec)["formatted_message"]
+        out = r(rec)["formatted_record"]
         assert "Traceback" in out
         assert "ValueError" in out
 
@@ -244,13 +244,13 @@ class TestConsoleRenderer:
                 name="test_logger",
                 exception=RecordException(*sys.exc_info()),
             )
-            out = r(rec)["formatted_message"]
+            out = r(rec)["formatted_record"]
         assert "default fmt" in out
 
     def test_logger_name_with_extra_pads_event(self) -> None:
         r = ConsoleRenderer(pad_event=10)
         rec = make_record("test message", name="mod", k="v")
-        out = r(rec)["formatted_message"]
+        out = r(rec)["formatted_record"]
         assert "test message" in out
         assert "mod" in out
         assert "k" in out
@@ -264,5 +264,5 @@ class TestConsoleRenderer:
                 created=None,
                 level_name=None,
             )
-        )["formatted_message"]
+        )["formatted_record"]
         assert "test message" in out

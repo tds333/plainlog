@@ -27,7 +27,7 @@ from ._base import Record, UniversalProcessorProtocol
 from ._dev import ConsoleRenderer  # noqa
 from ._utils import (
     format_msg,
-    get_formatted_message,
+    get_formatted_record,
     get_message,
     handle_close,
 )
@@ -348,7 +348,7 @@ class SimpleFormatter:
 
     Uses Python ``str.format_map`` syntax; any record field can be used as a
     placeholder (for example ``{name}``, ``{level_name}``, or a user-supplied
-    field). The result is stored in ``record["formatted_message"]``. A
+    field). The result is stored in ``record["formatted_record"]``. A
     record's ``exception`` is rendered as a traceback and appended to the
     formatted message.
 
@@ -381,7 +381,7 @@ class SimpleFormatter:
             ).rstrip("\n")
             message += "\n" + traceback_text
 
-        record["formatted_message"] = message
+        record["formatted_record"] = message
 
         return record
 
@@ -394,7 +394,7 @@ class JsonFormatter:
     keys named in *additional_keys*. User-supplied fields are not included
     automatically. A record's ``exception`` is serialized as an object with
     ``type``, ``value``, ``traceback`` (boolean), and ``traceback_text``.
-    The result is stored in ``record["formatted_message"]``.
+    The result is stored in ``record["formatted_record"]``.
 
     Args:
         converter: Callable used as ``json.dumps(default=...)`` for values
@@ -483,7 +483,7 @@ class JsonFormatter:
             separators=self._separators,
             sort_keys=self._sort_keys,
         )
-        record["formatted_message"] = message
+        record["formatted_record"] = message
 
         return record
 
@@ -527,7 +527,7 @@ class SubProcessor:
 
 
 class Stream:
-    """Writes a record's formatted ``formatted_message`` to a file-like stream.
+    """Writes a record's formatted ``formatted_record`` to a file-like stream.
 
     Args:
         stream: A file-like object with a ``write`` method.
@@ -542,8 +542,8 @@ class Stream:
         self.terminator = "\n"
 
     def __call__(self, record: Record) -> Record:
-        message = get_formatted_message(record)
-        self.write(message)
+        formatted_record = get_formatted_record(record)
+        self.write(formatted_record)
 
         return record
 
@@ -586,9 +586,9 @@ class WrapStandardHandler:
         return f"{self.__class__.__name__}(handler={self._handler!r})"
 
     def __call__(self, record: Record) -> Record:
-        message = get_formatted_message(record)
+        formatted_record = get_formatted_record(record)
         exc = record.get("exception")
-        if exc is not None and "Traceback (most recent call last)" in message:
+        if exc is not None and "Traceback (most recent call last)" in formatted_record:
             # A plainlog renderer already embedded the traceback in the
             # message; let the stdlib formatter skip re-rendering it.
             exc = None
@@ -598,7 +598,7 @@ class WrapStandardHandler:
             record["level"],
             file_path,
             record.get("line", 0),
-            message,
+            formatted_record,
             (),
             (exc.type, exc.value, exc.traceback) if exc is not None else None,
             record.get("function", ""),
@@ -730,8 +730,8 @@ class FileWriter:
             self._create_file()
 
     def __call__(self, record: Record) -> Record:
-        message = get_formatted_message(record)
-        self.write(message)
+        formatted_record = get_formatted_record(record)
+        self.write(formatted_record)
 
         return record
 
@@ -816,13 +816,13 @@ class AsyncBridge:
         self._futures: set = set()
 
     def __call__(self, record: Record) -> Record:
-        message = get_formatted_message(record)
+        formatted_record = get_formatted_record(record)
         loop = self.loop
         if loop is None or not loop.is_running():
             return record
         try:
             future = asyncio.run_coroutine_threadsafe(
-                self.write(message + self.terminator), loop
+                self.write(formatted_record + self.terminator), loop
             )
         except RuntimeError:
             return record

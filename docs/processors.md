@@ -52,7 +52,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | Key | Type | Added by |
 |-----|------|----------|
 | `message` | `str` | `format_message` or `ConsoleRenderer`, only when it is missing |
-| `formatted_message` | `str` | `SimpleFormatter`, `JsonFormatter` or `ConsoleRenderer` |
+| `formatted_record` | `str` | `SimpleFormatter`, `JsonFormatter` or `ConsoleRenderer` |
 | `processor_error_message` | `str` | The Core, when a processor raises |
 | `processor_error_name_repr` | `str` | The Core, when a processor raises |
 
@@ -61,10 +61,10 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | Processor | Reads | Writes |
 |-----------|-------|--------|
 | `format_message` | `msg` and every other field (as `.format()` arguments) | `message` (if missing) |
-| `SimpleFormatter` | `created`, `message`/`msg`, `exception`, any field named in `fmt` | `formatted_message` |
-| `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, and its `additional_keys` | `formatted_message` (the level is emitted as `level_no`) |
-| `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_message` |
-| `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_message`, then `message`, then `msg`) | — |
+| `SimpleFormatter` | `created`, `message`/`msg`, `exception`, any field named in `fmt` | `formatted_record` |
+| `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, and its `additional_keys` | `formatted_record` (the level is emitted as `level_no`) |
+| `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_record` |
+| `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_record`, then `message`, then `msg`) | — |
 | `WrapStandardHandler` | `name`, `level`, `line`, `function`, `file_path`/`path`, `thread_id`, `thread_name`, `process_id`, `process_name`, `created`, `exception`, the rendered message | — |
 | `FingersCrossed` | `level` | — |
 | `filter_None`, `filter_by_name`, `allow_by_name`, `FilterList` | `name` | — |
@@ -74,8 +74,8 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | `SubProcessor` | the whole record (a copy) | whatever its child processors write |
 
 !!! note
-    `get_formatted_message` picks `formatted_message` first, then `message`,
-    and finally the raw `msg`. Since `formatted_message` is produced by the
+    `get_formatted_record` picks `formatted_record` first, then `message`,
+    and finally the raw `msg`. Since `formatted_record` is produced by the
     formatters, a formatter has to run before an output handler to get
     formatted output.
 
@@ -274,4 +274,4 @@ log.info("login attempt", username="alice", password="hunter2")
 ::: plainlog.processors.filter_by_level
 ::: plainlog.processors.format_message
 ::: plainlog.processors.print_processor_error
-::: plainlog._utils.get_formatted_message
+::: plainlog._utils.get_formatted_record

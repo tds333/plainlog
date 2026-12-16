@@ -16,7 +16,7 @@ import pytest
 
 from plainlog._base import Record, RecordException
 from plainlog._logger import LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO
-from plainlog._utils import get_formatted_message
+from plainlog._utils import get_formatted_record
 from plainlog.processors import (
     AsyncBridge,
     ConsoleRenderer,
@@ -654,29 +654,29 @@ class TestFormatMessage:
         assert format_message(log_record)["message"] == "hello {missing}"
 
 
-def test_get_formatted_message_prefers_formatted_message() -> None:
-    record = make_record(msg="raw", message="pretty", formatted_message="final")
-    assert get_formatted_message(record) == "final"
+def test_get_formatted_record_prefers_formatted_record() -> None:
+    record = make_record(msg="raw", message="pretty", formatted_record="final")
+    assert get_formatted_record(record) == "final"
 
 
-def test_get_formatted_message_falls_back_to_message() -> None:
+def test_get_formatted_record_falls_back_to_message() -> None:
     record = make_record(msg="raw", message="pretty")
-    assert get_formatted_message(record) == "pretty"
+    assert get_formatted_record(record) == "pretty"
 
 
-def test_get_formatted_message_falls_back_to_msg() -> None:
+def test_get_formatted_record_falls_back_to_msg() -> None:
     record = make_record(msg={"a": 1})
-    assert get_formatted_message(record) == "{'a': 1}"
+    assert get_formatted_record(record) == "{'a': 1}"
 
 
-def test_get_formatted_message_coerces_non_string() -> None:
-    record = make_record(msg="raw", formatted_message=123)
-    assert get_formatted_message(record) == "123"
+def test_get_formatted_record_coerces_non_string() -> None:
+    record = make_record(msg="raw", formatted_record=123)
+    assert get_formatted_record(record) == "123"
 
 
-def test_get_formatted_message_missing_msg_raises_key_error() -> None:
+def test_get_formatted_record_missing_msg_raises_key_error() -> None:
     with pytest.raises(KeyError):
-        get_formatted_message({})
+        get_formatted_record({})
 
 
 def test_eval_lambda_in_place() -> None:
@@ -718,7 +718,7 @@ class TestSimpleFormatter:
         log_record = make_record_with_context("my message")
         result = sf(log_record)
         assert result is log_record
-        assert "DEBUG    [root] my message" in result["formatted_message"]
+        assert "DEBUG    [root] my message" in result["formatted_record"]
 
     def test_full_utc_timestamp_without_offset(self) -> None:
         sf = SimpleFormatter()
@@ -726,48 +726,48 @@ class TestSimpleFormatter:
         log_record["created"] = FIXED_CREATED
         result = sf(log_record)
 
-        assert result["formatted_message"].startswith("2026-09-20 11:15:41.123456 ")
-        assert "+00:00" not in result["formatted_message"]
+        assert result["formatted_record"].startswith("2026-09-20 11:15:41.123456 ")
+        assert "+00:00" not in result["formatted_record"]
 
     def test_user_key_not_appended_by_default(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("my message", user="alice")
         result = sf(log_record)
 
-        assert result["formatted_message"].endswith("my message")
-        assert "alice" not in result["formatted_message"]
+        assert result["formatted_record"].endswith("my message")
+        assert "alice" not in result["formatted_record"]
 
     def test_no_trailing_space(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("my message")
         result = sf(log_record)
 
-        assert result["formatted_message"].endswith("my message")
+        assert result["formatted_record"].endswith("my message")
 
     def test_custom_format(self) -> None:
         sf = SimpleFormatter("{level_name}: {message}")
         result = sf(make_record_with_context("my message"))
 
-        assert result["formatted_message"] == "DEBUG: my message"
+        assert result["formatted_record"] == "DEBUG: my message"
 
     def test_custom_format_without_user_key(self) -> None:
         sf = SimpleFormatter("{message}")
         result = sf(make_record_with_context("my message"))
 
-        assert result["formatted_message"] == "my message"
+        assert result["formatted_record"] == "my message"
 
     def test_custom_format_includes_user_key(self) -> None:
         sf = SimpleFormatter("{message} {k}")
         result = sf(make_record_with_context("my message", k="v"))
 
-        assert result["formatted_message"] == "my message v"
+        assert result["formatted_record"] == "my message v"
 
     def test_interpolates_msg_from_record(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("hello {user}", user="bob")
         result = sf(log_record)
 
-        assert "hello bob" in result["formatted_message"]
+        assert "hello bob" in result["formatted_record"]
 
     def test_appends_traceback(self) -> None:
         sf = SimpleFormatter()
@@ -777,7 +777,7 @@ class TestSimpleFormatter:
         except ValueError:
             log_record["exception"] = RecordException(*sys.exc_info())
 
-        out = sf(log_record)["formatted_message"]
+        out = sf(log_record)["formatted_record"]
 
         assert "boom\nTraceback (most recent call last):" in out
         assert "ValueError: bad" in out
@@ -788,14 +788,14 @@ class TestSimpleFormatter:
         log_record = make_record_with_context("boom")
         log_record["exception"] = RecordException(None, None, None)
 
-        out = sf(log_record)["formatted_message"]
+        out = sf(log_record)["formatted_record"]
 
         assert out.endswith("NoneType: None")
 
     def test_non_string_msg(self) -> None:
         sf = SimpleFormatter("{message}")
         result = sf(make_record_with_context(msg=123))
-        assert result["formatted_message"] == "123"
+        assert result["formatted_record"] == "123"
 
     def test_unknown_format_placeholder_raises_key_error(self) -> None:
         sf = SimpleFormatter("{unknown}")
@@ -808,7 +808,7 @@ class TestJsonFormatter:
         f = JsonFormatter()
         record = make_record_with_context("my message")
         result = f(record)
-        json_result = json.loads(result["formatted_message"])
+        json_result = json.loads(result["formatted_record"])
 
         serializable = {
             "message": "my message",
@@ -827,14 +827,14 @@ class TestJsonFormatter:
         f = JsonFormatter(converter=lambda x: "CUSTOM")
         record = make_record_with_context("test")
         record["function"] = object()
-        result = json.loads(f(record)["formatted_message"])
+        result = json.loads(f(record)["formatted_record"])
         assert result["function"] == "CUSTOM"
 
     def test_custom_additional_keys(self) -> None:
         f = JsonFormatter(additional_keys=("custom_key",))
         record = make_record_with_context("test")
         record["custom_key"] = "val"
-        result = json.loads(f(record)["formatted_message"])
+        result = json.loads(f(record)["formatted_record"])
         assert result["custom_key"] == "val"
 
     def test_exception_includes_traceback_text(self) -> None:
@@ -845,7 +845,7 @@ class TestJsonFormatter:
         except ValueError:
             record["exception"] = RecordException(*sys.exc_info())
 
-        exception = json.loads(f(record)["formatted_message"])["exception"]
+        exception = json.loads(f(record)["formatted_record"])["exception"]
 
         assert exception["traceback"] is True
         assert exception["traceback_text"].startswith(
@@ -858,7 +858,7 @@ class TestJsonFormatter:
         record = make_record_with_context("boom")
         record["exception"] = RecordException(ValueError, ValueError("bad"), None)
 
-        exception = json.loads(f(record)["formatted_message"])["exception"]
+        exception = json.loads(f(record)["formatted_record"])["exception"]
 
         assert exception["traceback"] is False
         assert exception["traceback_text"] is None
@@ -871,7 +871,7 @@ class TestJsonFormatter:
             additional_keys=("z_key", "a_key"),
         )
         record = make_record_with_context("test", z_key="z", a_key="a")
-        out = f(record)["formatted_message"]
+        out = f(record)["formatted_record"]
         assert "\n" in out
         assert out.index('"a_key"') < out.index('"z_key"')
 
@@ -881,7 +881,7 @@ class TestJsonFormatter:
         record["file_name"] = "app.py"
         record["line"] = 3
         record["module"] = None
-        result = json.loads(f(record)["formatted_message"])
+        result = json.loads(f(record)["formatted_record"])
         assert result["file_name"] == "app.py"
         assert result["line"] == 3
         assert "module" not in result
@@ -890,14 +890,14 @@ class TestJsonFormatter:
         f = JsonFormatter(additional_keys=("obj",))
         record = make_record_with_context("test")
         record["obj"] = object()
-        result = json.loads(f(record)["formatted_message"])
+        result = json.loads(f(record)["formatted_record"])
         assert isinstance(result["obj"], str)
 
     def test_exception_with_all_none_fields(self) -> None:
         f = JsonFormatter()
         record = make_record_with_context("boom")
         record["exception"] = RecordException(None, None, None)
-        result = json.loads(f(record)["formatted_message"])
+        result = json.loads(f(record)["formatted_record"])
         assert result["exception"] == {
             "type": None,
             "value": None,

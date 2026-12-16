@@ -53,10 +53,10 @@ def get_message(record: Record) -> str:
     return message
 
 
-def get_formatted_message(record: Record) -> str:
+def get_formatted_record(record: Record) -> str:
     """Return a record's rendered message.
 
-    Prefers ``formatted_message``, then ``message``, and finally the raw
+    Prefers ``formatted_record``, then ``message``, and finally the raw
     ``msg`` field.
 
     Args:
@@ -67,7 +67,7 @@ def get_formatted_message(record: Record) -> str:
     """
 
     message = record.get("message", record["msg"])
-    message = str(record.get("formatted_message", message))
+    message = str(record.get("formatted_record", message))
 
     return message
 

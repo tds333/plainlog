@@ -17,7 +17,7 @@ from typing import Callable, Generator, Optional, Union
 
 from ._base import Record
 from ._logger import LEVEL_NOTSET, Logger, logger
-from ._utils import get_formatted_message
+from ._utils import get_formatted_record
 from .processors import SimpleFormatter
 
 
@@ -83,7 +83,7 @@ class PlainlogCapture:
     def _format(self, record: Record) -> str:
         if self._formatter is not None:
             return self._formatter(record)
-        return get_formatted_message(record)
+        return get_formatted_record(record)
 
     def set_level(self, level: Union[str, int]) -> None:
         """Set the Core's minimum level (process-wide).
@@ -123,7 +123,7 @@ class PlainlogCapture:
             simple = SimpleFormatter(formatter)
 
             def _apply(record: Record) -> str:
-                return simple(record)["formatted_message"]
+                return simple(record)["formatted_record"]
 
             self._formatter = _apply
         else:
