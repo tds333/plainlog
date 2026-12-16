@@ -274,4 +274,4 @@ log.info("login attempt", username="alice", password="hunter2")
 ::: plainlog.processors.filter_by_level
 ::: plainlog.processors.format_message
 ::: plainlog.processors.print_processor_error
-::: plainlog.processors.get_formatted_message
+::: plainlog._utils.get_formatted_message

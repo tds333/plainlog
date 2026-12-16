@@ -22,3 +22,4 @@ def test_eval_lambda_dict_lambda() -> None:
     res = eval_lambda_dict(d)
 
     assert res["data"] == "result"
+

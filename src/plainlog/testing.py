@@ -17,7 +17,8 @@ from typing import Callable, Generator, Optional, Union
 
 from ._base import Record
 from ._logger import LEVEL_NOTSET, Logger, logger
-from .processors import SimpleFormatter, get_formatted_message
+from ._utils import get_formatted_message
+from .processors import SimpleFormatter
 
 
 class PlainlogCapture:

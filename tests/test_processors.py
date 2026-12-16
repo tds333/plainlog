@@ -16,6 +16,7 @@ import pytest
 
 from plainlog._base import Record, RecordException
 from plainlog._logger import LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO
+from plainlog._utils import get_formatted_message
 from plainlog.processors import (
     AsyncBridge,
     ConsoleRenderer,
@@ -29,12 +30,12 @@ from plainlog.processors import (
     WhitelistLevel,
     WrapStandardHandler,
     allow_by_name,
+    eval_lambda,
     filter_all,
     filter_by_level,
     filter_by_name,
     filter_None,
     format_message,
-    get_formatted_message,
     print_processor_error,
     redact_by_pattern,
     redact_fields,
@@ -485,9 +486,7 @@ class TestWhitelistLevel:
     def test_overlapping_entries_all_apply(self) -> None:
         wl = WhitelistLevel({"parent": 10, "parent.child": 30})
         assert wl(make_record(name="parent.child", level=20)) == {}
-        assert (
-            wl(make_record(name="parent.other", level=20))["name"] == "parent.other"
-        )
+        assert wl(make_record(name="parent.other", level=20))["name"] == "parent.other"
 
 
 class TestSubProcessor:
@@ -680,6 +679,39 @@ def test_get_formatted_message_missing_msg_raises_key_error() -> None:
         get_formatted_message({})
 
 
+def test_eval_lambda_in_place() -> None:
+    record = {"data": lambda: "result"}
+
+    res = eval_lambda(record)
+
+    assert res is record
+    assert record["data"] == "result"
+
+
+def test_eval_lambda_leaves_non_lambda_unchanged() -> None:
+    def myfunc() -> Any:
+        return "result"
+
+    record = {"func": myfunc, "value": 1}
+
+    eval_lambda(record)
+
+    assert record["func"] is myfunc
+    assert record["value"] == 1
+
+
+def test_eval_lambda_suppresses_errors() -> None:
+    def boom() -> Any:
+        raise ValueError
+
+    record = {"bad": lambda: boom(), "ok": lambda: "result"}
+
+    eval_lambda(record)
+
+    assert callable(record["bad"])
+    assert record["ok"] == "result"
+
+
 class TestSimpleFormatter:
     def test_call(self) -> None:
         sf = SimpleFormatter()
@@ -736,13 +768,6 @@ class TestSimpleFormatter:
         result = sf(log_record)
 
         assert "hello bob" in result["formatted_message"]
-
-    def test_evaluates_lambda_in_record(self) -> None:
-        sf = SimpleFormatter()
-        log_record = make_record_with_context("value {n}", n=lambda: 5)
-        result = sf(log_record)
-
-        assert result["formatted_message"].endswith("value 5")
 
     def test_appends_traceback(self) -> None:
         sf = SimpleFormatter()
@@ -879,12 +904,6 @@ class TestJsonFormatter:
             "traceback": False,
             "traceback_text": None,
         }
-
-    def test_evaluates_lambda_value(self) -> None:
-        f = JsonFormatter(additional_keys=("value",))
-        record = make_record_with_context("test", value=lambda: 5)
-        result = json.loads(f(record)["formatted_message"])
-        assert result["value"] == 5
 
 
 # ---------------------------------------------------------------------------
@@ -1581,9 +1600,7 @@ class TestAsyncBridge:
         finally:
             loop.close()
 
-    def test_close_ignores_timeout(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_close_ignores_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from concurrent.futures import Future
 
         from plainlog import _env

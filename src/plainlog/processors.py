@@ -26,29 +26,11 @@ from . import _env
 from ._base import Record, UniversalProcessorProtocol
 from ._dev import ConsoleRenderer  # noqa
 from ._utils import (
-    eval_lambda_dict,
     format_msg,
+    get_formatted_message,
+    get_message,
     handle_close,
 )
-
-
-def get_formatted_message(record: Record) -> str:
-    """Return a record's rendered message.
-
-    Prefers ``formatted_message``, then ``message``, and finally the raw
-    ``msg`` field.
-
-    Args:
-        record: Log record to inspect.
-
-    Returns:
-        The rendered message as a string.
-    """
-
-    message = record.get("message", record["msg"])
-    message = str(record.get("formatted_message", message))
-
-    return message
 
 
 def _redact(mask: str, matches: Callable[[str], bool]) -> Callable[[Record], Record]:
@@ -304,6 +286,22 @@ class WhitelistLevel:
 # ---------------------------------------------------------------------------
 
 
+def eval_lambda(record: Record) -> Record:
+    for name, value in record.items():
+        if callable(value) and value.__name__ == "<lambda>":
+            with suppress(Exception):
+                record[name] = value()
+
+    return record
+
+
+def timestamper(record: Record) -> Record:
+    created = float(record["created"])
+    record["timestamp"] = datetime.fromtimestamp(created, tz=timezone.utc)
+
+    return record
+
+
 def format_message(record: Record) -> Record:
     """Fill ``record["message"]`` from ``msg`` when it is missing.
 
@@ -360,17 +358,19 @@ class SimpleFormatter:
     """
 
     DEFAULT_FORMAT = (
-        "{datetime:%Y-%m-%d %H:%M:%S.%f} {level_name:<8} [{name}] {message}"
+        "{timestamp:%Y-%m-%d %H:%M:%S.%f} {level_name:<8} [{name}] {message}"
     )
 
     def __init__(self, fmt: Optional[str] = None) -> None:
         self._fmt = fmt if fmt is not None else self.DEFAULT_FORMAT
 
     def __call__(self, record: Record) -> Record:
-        data = eval_lambda_dict(record)
-        data["datetime"] = datetime.fromtimestamp(data.pop("created"), tz=timezone.utc)
-        format_message(data)
-        message = self._fmt.format_map(data)
+        timestamp = record.get("timestamp")
+        if timestamp is None:
+            record = timestamper(record)
+        if record.get("message") is None:
+            record = format_message(record)
+        message = self._fmt.format_map(record)
 
         exception = record.get("exception")
         if exception is not None:
@@ -457,11 +457,11 @@ class JsonFormatter:
                 "traceback": bool(exception.traceback),
                 "traceback_text": traceback_text,
             }
-        record = eval_lambda_dict(record)
-        format_message(record)
+
+        message = get_message(record)
 
         serializable = {
-            "message": record["message"],
+            "message": message,
             "name": record["name"],
             "created": record["created"],
             "level_name": record["level_name"],
