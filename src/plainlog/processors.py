@@ -372,15 +372,6 @@ class SimpleFormatter:
             record = format_message(record)
         message = self._fmt.format_map(record)
 
-        exception = record.get("exception")
-        if exception is not None:
-            traceback_text = "".join(
-                traceback.format_exception(
-                    exception.type, exception.value, exception.traceback
-                )
-            ).rstrip("\n")
-            message += "\n" + traceback_text
-
         record["formatted_record"] = message
 
         return record

@@ -769,7 +769,7 @@ class TestSimpleFormatter:
 
         assert "hello bob" in result["formatted_record"]
 
-    def test_appends_traceback(self) -> None:
+    def test_does_not_append_traceback(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("boom")
         try:
@@ -779,18 +779,19 @@ class TestSimpleFormatter:
 
         out = sf(log_record)["formatted_record"]
 
-        assert "boom\nTraceback (most recent call last):" in out
-        assert "ValueError: bad" in out
-        assert not out.endswith("\n")
+        assert out.endswith("boom")
+        assert "Traceback (most recent call last):" not in out
+        assert "ValueError: bad" not in out
 
-    def test_appends_empty_exception_like_stdlib(self) -> None:
+    def test_does_not_append_empty_exception(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("boom")
         log_record["exception"] = RecordException(None, None, None)
 
         out = sf(log_record)["formatted_record"]
 
-        assert out.endswith("NoneType: None")
+        assert out.endswith("boom")
+        assert "NoneType: None" not in out
 
     def test_non_string_msg(self) -> None:
         sf = SimpleFormatter("{message}")
