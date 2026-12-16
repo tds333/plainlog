@@ -1038,7 +1038,7 @@ class TestWrapStandardHandler:
 
         h(record)
 
-        assert records[0].pathname == "/tmp/example.py"
+        assert records[0].pathname == str(record["path"])
 
     def test_missing_created_keeps_factory_timestamp(self) -> None:
         records: list[logging.LogRecord] = []
@@ -1435,6 +1435,9 @@ class TestFileWriter:
         h.close()
         assert path.read_text(encoding="utf-16") == "héllo\n"
 
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="Windows cannot rename an open file"
+    )
     def test_watch_reopens_after_rotation(self, tmp_path: Path) -> None:
         path = tmp_path / "app.log"
         rotated = tmp_path / "app.log.1"
