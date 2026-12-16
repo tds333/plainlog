@@ -14,7 +14,6 @@ import os
 import pathlib
 import stat
 import sys
-import time
 import traceback
 from asyncio import CancelledError
 from collections import deque
@@ -33,8 +32,6 @@ from ._utils import (
     format_msg,
     handle_close,
 )
-
-start_time: float = time.time()
 
 
 def get_formatted_message(record: Record) -> str:
@@ -351,6 +348,19 @@ def print_processor_error(record: Record) -> Record:
 
 
 class SimpleFormatter:
+    """Format a record as a single line text message.
+
+    Uses Python ``str.format_map`` syntax; any record field can be used as a
+    placeholder (for example ``{name}``, ``{level_name}``, or a user-supplied
+    field). The result is stored in ``record["formatted_message"]``. A
+    record's ``exception`` is rendered as a traceback and appended to the
+    formatted message.
+
+    Args:
+        fmt: Format string. Defaults to :attr:`DEFAULT_FORMAT`, which renders
+            a UTC timestamp, level name, logger name, and message.
+    """
+
     DEFAULT_FORMAT = (
         "{datetime:%Y-%m-%d %H:%M:%S.%f} {level_name:<8} [{name}] {message}"
     )
@@ -379,6 +389,28 @@ class SimpleFormatter:
 
 
 class JsonFormatter:
+    """Format a record as a JSON string.
+
+    Serializes a fixed set of keys (``message``, ``name``, ``created``,
+    ``level_name``, ``level_no``, ``process_id``, ``process_name``) plus any
+    keys named in *additional_keys*. User-supplied fields are not included
+    automatically. A record's ``exception`` is serialized as an object with
+    ``type``, ``value``, ``traceback`` (boolean), and ``traceback_text``.
+    The result is stored in ``record["formatted_message"]``.
+
+    Args:
+        converter: Callable used as ``json.dumps(default=...)`` for values
+            that are not JSON-serializable. Defaults to ``str``.
+        indent: Number of spaces to indent nested JSON. Defaults to ``None``
+            (single-line output).
+        separators: Optional ``(item_separator, key_separator)`` tuple passed
+            to ``json.dumps``. Defaults to ``None`` (stdlib defaults).
+        sort_keys: Sort object keys in the JSON output. Defaults to ``False``.
+        additional_keys: Record keys to include in addition to the fixed set.
+            Defaults to :attr:`DEFAULT_ADDITIONAL_KEYS` (caller info and
+            process/thread metadata).
+    """
+
     DEFAULT_ADDITIONAL_KEYS = (
         "file_name",
         "file_path",
@@ -765,7 +797,8 @@ class AsyncBridge:
 
     Schedules writes via ``asyncio.run_coroutine_threadsafe`` on the
     given event loop. Subclasses must override `write()` to perform
-    the actual async I/O.
+    the actual async I/O. The configured ``terminator`` is appended to
+    each message before ``write()`` is called.
 
     Args:
         loop: The ``asyncio.AbstractEventLoop`` to schedule writes on.
@@ -790,7 +823,9 @@ class AsyncBridge:
         if loop is None or not loop.is_running():
             return record
         try:
-            future = asyncio.run_coroutine_threadsafe(self.write(message), loop)
+            future = asyncio.run_coroutine_threadsafe(
+                self.write(message + self.terminator), loop
+            )
         except RuntimeError:
             return record
         done = [f for f in self._futures if f.done()]

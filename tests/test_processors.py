@@ -364,7 +364,7 @@ class TestFilterByLevel:
         result = filt(r)
         assert result == {}
 
-    def test_passes_module_empty_string(self) -> None:
+    def test_filters_nested_module_with_higher_parent_level(self) -> None:
         r = make_record(name="a.b.c", level=LEVEL_DEBUG)
         filt = filter_by_level({"a": 30})
         result = filt(r)
@@ -1267,6 +1267,35 @@ class TestAsyncBridge:
             handler(make_record_with_context("second"))
             handler.close()
             assert len(collected) == 2
+        finally:
+            loop.call_soon_threadsafe(loop.stop)
+            t.join(timeout=2)
+            loop.close()
+
+    def test_call_appends_terminator(self) -> None:
+        collected = []
+
+        class CollectingAsyncBridge(AsyncBridge):
+            async def write(self, message: Any) -> None:
+                collected.append(message)
+
+        loop = asyncio.new_event_loop()
+
+        def run_loop() -> None:
+            asyncio.set_event_loop(loop)
+            loop.run_forever()
+
+        t = threading.Thread(target=run_loop, daemon=True)
+        t.start()
+        for _ in range(100):
+            if loop.is_running():
+                break
+            time.sleep(0.001)
+        try:
+            handler = CollectingAsyncBridge(loop=loop)
+            handler(make_record_with_context("first"))
+            handler.close()
+            assert collected == ["first\n"]
         finally:
             loop.call_soon_threadsafe(loop.stop)
             t.join(timeout=2)
