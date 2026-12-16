@@ -34,6 +34,7 @@ from plainlog.processors import (
     filter_by_name,
     filter_None,
     format_message,
+    get_formatted_message,
     print_processor_error,
     redact_by_pattern,
     redact_fields,
@@ -156,6 +157,14 @@ class TestRedactFields:
         assert result["msg"] == "password=hunter2"
         assert result["name"] == "password"
 
+    def test_does_not_mutate_original_record(self) -> None:
+        r = make_record(password="hunter2", auth={"password": "secret"})
+        result = redact_fields("password")(r)
+        assert r["password"] == "hunter2"
+        assert r["auth"]["password"] == "secret"
+        assert result["password"] == "***REDACTED***"
+        assert result["auth"]["password"] == "***REDACTED***"
+
 
 class TestRedactByPattern:
     def test_redacts_matching_substring(self) -> None:
@@ -256,6 +265,19 @@ class TestRedactByPattern:
         result = redactor(r)
         assert caller == {"api_token": "abc123"}
         assert result["config"]["api_token"] == "***REDACTED***"
+
+    def test_recurses_into_list_inside_tuple(self) -> None:
+        r = make_record(items=([{"api_token": "t"}],))
+        result = redact_by_pattern("token")(r)
+        assert result["items"][0][0]["api_token"] == "***REDACTED***"
+
+    def test_does_not_mutate_original_record(self) -> None:
+        r = make_record(api_token="abc123", auth={"api_token": "secret"})
+        result = redact_by_pattern("token")(r)
+        assert r["api_token"] == "abc123"
+        assert r["auth"]["api_token"] == "secret"
+        assert result["api_token"] == "***REDACTED***"
+        assert result["auth"]["api_token"] == "***REDACTED***"
 
 
 class TestFilterNone:
@@ -376,6 +398,16 @@ class TestFilterByLevel:
         result = filt(r)
         assert result is r
 
+    def test_passes_record_with_none_name(self) -> None:
+        r = make_record(name=None, level=LEVEL_DEBUG)
+        filt = filter_by_level({"a": 20})
+        assert filt(r) is r
+
+    def test_parent_level_still_applies_with_lower_child_level(self) -> None:
+        r = make_record(name="parent.child", level=15)
+        filt = filter_by_level({"parent": 20, "parent.child": 10})
+        assert filt(r) == {}
+
 
 class TestFilterList:
     def test_blacklist_filters_out(self) -> None:
@@ -417,6 +449,13 @@ class TestFilterList:
         parts = fm.partition("a.b.c")
         assert parts == {"a", "a.b", "a.b.c"}
 
+    def test_whitelist_only_exempts_without_restricting(self) -> None:
+        fm = FilterList(blacklist=[], whitelist=["allowed"])
+        allowed = make_record(name="allowed.module")
+        other = make_record(name="other")
+        assert fm(allowed) is allowed
+        assert fm(other) is other
+
 
 class TestWhitelistLevel:
     def test_filters_non_whitelisted(self) -> None:
@@ -442,6 +481,13 @@ class TestWhitelistLevel:
         p1 = WhitelistLevel.partition("x.y.z")
         p2 = WhitelistLevel.partition("x.y.z")
         assert p1 is p2
+
+    def test_overlapping_entries_all_apply(self) -> None:
+        wl = WhitelistLevel({"parent": 10, "parent.child": 30})
+        assert wl(make_record(name="parent.child", level=20)) == {}
+        assert (
+            wl(make_record(name="parent.other", level=20))["name"] == "parent.other"
+        )
 
 
 class TestSubProcessor:
@@ -528,6 +574,38 @@ class TestSubProcessor:
         assert "processor_error_name_repr" not in result
         assert captured
 
+    def test_chains_processors_in_order(self) -> None:
+        seen = []
+
+        def first(record: Record) -> Any:
+            seen.append(("first", record.get("step")))
+            record["step"] = 1
+            return record
+
+        def second(record: Record) -> Any:
+            seen.append(("second", record.get("step")))
+            record["step"] = 2
+            return record
+
+        result = SubProcessor([first, second])(make_record())
+        assert seen == [("first", None), ("second", 1)]
+        assert result["step"] == 2
+
+    def test_close_tolerates_processor_without_close(self) -> None:
+        SubProcessor([lambda record: record]).close()
+
+    def test_copy_is_shallow(self) -> None:
+        nested = {"value": 1}
+        original = make_record(nested=nested)
+
+        def mutate(record: Record) -> Any:
+            record["nested"]["value"] = 2
+            return record
+
+        result = SubProcessor([mutate])(original)
+        assert result is not original
+        assert original["nested"]["value"] == 2
+
 
 # ---------------------------------------------------------------------------
 # Formatters
@@ -557,6 +635,49 @@ class TestFormatMessage:
         log_record["message"] = "already formatted"
         result = format_message(log_record)
         assert result["message"] == "already formatted"
+
+    def test_format_message_reformats_none_message(self) -> None:
+        log_record = make_record_with_context("hello {user}", user="bob")
+        log_record["message"] = None
+        result = format_message(log_record)
+        assert result["message"] == "hello bob"
+
+    def test_format_message_non_string_msg(self) -> None:
+        log_record = make_record_with_context(msg={"a": 1})
+        assert format_message(log_record)["message"] == "{'a': 1}"
+
+    def test_format_message_literal_braces_fallback(self) -> None:
+        log_record = make_record_with_context("literal {} braces")
+        assert format_message(log_record)["message"] == "literal {} braces"
+
+    def test_format_message_missing_placeholder_fallback(self) -> None:
+        log_record = make_record_with_context("hello {missing}")
+        assert format_message(log_record)["message"] == "hello {missing}"
+
+
+def test_get_formatted_message_prefers_formatted_message() -> None:
+    record = make_record(msg="raw", message="pretty", formatted_message="final")
+    assert get_formatted_message(record) == "final"
+
+
+def test_get_formatted_message_falls_back_to_message() -> None:
+    record = make_record(msg="raw", message="pretty")
+    assert get_formatted_message(record) == "pretty"
+
+
+def test_get_formatted_message_falls_back_to_msg() -> None:
+    record = make_record(msg={"a": 1})
+    assert get_formatted_message(record) == "{'a': 1}"
+
+
+def test_get_formatted_message_coerces_non_string() -> None:
+    record = make_record(msg="raw", formatted_message=123)
+    assert get_formatted_message(record) == "123"
+
+
+def test_get_formatted_message_missing_msg_raises_key_error() -> None:
+    with pytest.raises(KeyError):
+        get_formatted_message({})
 
 
 class TestSimpleFormatter:
@@ -646,6 +767,16 @@ class TestSimpleFormatter:
 
         assert out.endswith("NoneType: None")
 
+    def test_non_string_msg(self) -> None:
+        sf = SimpleFormatter("{message}")
+        result = sf(make_record_with_context(msg=123))
+        assert result["formatted_message"] == "123"
+
+    def test_unknown_format_placeholder_raises_key_error(self) -> None:
+        sf = SimpleFormatter("{unknown}")
+        with pytest.raises(KeyError):
+            sf(make_record_with_context("boom"))
+
 
 class TestJsonFormatter:
     def test_call(self) -> None:
@@ -707,6 +838,54 @@ class TestJsonFormatter:
         assert exception["traceback"] is False
         assert exception["traceback_text"] is None
 
+    def test_indent_separators_sort_keys(self) -> None:
+        f = JsonFormatter(
+            indent=2,
+            separators=(",", ": "),
+            sort_keys=True,
+            additional_keys=("z_key", "a_key"),
+        )
+        record = make_record_with_context("test", z_key="z", a_key="a")
+        out = f(record)["formatted_message"]
+        assert "\n" in out
+        assert out.index('"a_key"') < out.index('"z_key"')
+
+    def test_default_additional_keys_included_and_none_skipped(self) -> None:
+        f = JsonFormatter()
+        record = make_record_with_context("test")
+        record["file_name"] = "app.py"
+        record["line"] = 3
+        record["module"] = None
+        result = json.loads(f(record)["formatted_message"])
+        assert result["file_name"] == "app.py"
+        assert result["line"] == 3
+        assert "module" not in result
+
+    def test_default_converter_stringifies_values(self) -> None:
+        f = JsonFormatter(additional_keys=("obj",))
+        record = make_record_with_context("test")
+        record["obj"] = object()
+        result = json.loads(f(record)["formatted_message"])
+        assert isinstance(result["obj"], str)
+
+    def test_exception_with_all_none_fields(self) -> None:
+        f = JsonFormatter()
+        record = make_record_with_context("boom")
+        record["exception"] = RecordException(None, None, None)
+        result = json.loads(f(record)["formatted_message"])
+        assert result["exception"] == {
+            "type": None,
+            "value": None,
+            "traceback": False,
+            "traceback_text": None,
+        }
+
+    def test_evaluates_lambda_value(self) -> None:
+        f = JsonFormatter(additional_keys=("value",))
+        record = make_record_with_context("test", value=lambda: 5)
+        result = json.loads(f(record)["formatted_message"])
+        assert result["value"] == 5
+
 
 # ---------------------------------------------------------------------------
 # Handlers
@@ -749,6 +928,24 @@ class TestStream:
         h = Stream(stream=stream)  # type: ignore
         h.write("test")
         assert stream._written == "test\n"
+
+    def test_write_calls_flush(self) -> None:
+        class FlushTracking:
+            def __init__(self) -> None:
+                self.flushed = 0
+                self.written = ""
+
+            def write(self, msg: str) -> None:
+                self.written += msg
+
+            def flush(self) -> None:
+                self.flushed += 1
+
+        stream = FlushTracking()
+        h = Stream(stream=stream)  # type: ignore
+        h.write("test")
+        assert stream.written == "test\n"
+        assert stream.flushed == 1
 
     def test_close(self) -> None:
         Stream(sys.stderr).close()
@@ -905,6 +1102,82 @@ class TestWrapStandardHandler:
         assert output.count("Traceback (most recent call last)") == 1
         assert "ValueError: bad" in output
 
+    def test_forwards_fractional_created_msecs(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello")
+        record["created"] = 1000000.25
+        h(record)
+        assert records[0].created == 1000000.25
+        assert records[0].msecs == pytest.approx(250.0)
+
+    def test_forwards_level_name(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        record = make_record_with_context("hello", level=LEVEL_ERROR)
+        h(record)
+        assert records[0].levelno == LEVEL_ERROR
+        assert records[0].levelname == "ERROR"
+
+    def test_missing_line_and_function_default_to_empty(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = WrapStandardHandler(Capture())
+        h(make_record_with_context("hello"))
+        assert records[0].lineno == 0
+        assert records[0].funcName == ""
+
+    def test_uses_custom_factory(self) -> None:
+        calls = []
+
+        def factory(*args: Any) -> logging.LogRecord:
+            calls.append(args)
+            return logging.LogRecord(*args)
+
+        class CustomWrap(WrapStandardHandler):
+            pass
+
+        CustomWrap.factory = staticmethod(factory)  # type: ignore[assignment]
+        records: list[logging.LogRecord] = []
+
+        class Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        h = CustomWrap(Capture())
+        h(make_record_with_context("hello"))
+        assert calls
+        assert len(records) == 1
+
+    def test_close_delegates_to_handler(self) -> None:
+        closed = []
+
+        class CloseTracking(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                pass
+
+            def close(self) -> None:
+                closed.append(True)
+                super().close()
+
+        h = WrapStandardHandler(CloseTracking())
+        h.close()
+        assert closed == [True]
+
 
 class TestFingersCrossed:
     def test_init_defaults(self) -> None:
@@ -1020,6 +1293,40 @@ class TestFingersCrossed:
         result = h.enqueue(record)
         assert result is False
 
+    def test_buffer_size_evicts_oldest(self) -> None:
+        results = []
+
+        class Spy(BaseHandler):
+            def __call__(self, record: Record) -> Any:
+                results.append(record["msg"])
+                return record
+
+        h = FingersCrossed(Spy(), action_level=40, buffer_size=2)
+        for msg in ("d1", "d2", "d3"):
+            rec = make_record_with_context(msg, LEVEL_DEBUG)
+            rec["level"] = 10
+            h(rec)
+        error = make_record_with_context("err", LEVEL_ERROR)
+        error["level"] = 40
+        h(error)
+        # The triggering record is appended to the buffer too, so it evicts
+        # the oldest buffered record ("d2") before the rollover flushes.
+        assert results == ["d3", "err"]
+
+    def test_action_level_accepts_string(self) -> None:
+        h = FingersCrossed(BaseHandler(), action_level="ERROR")
+        assert h._level == LEVEL_ERROR
+
+    def test_close_closes_wrapped_processor(self) -> None:
+        closed = []
+
+        class Closer(BaseHandler):
+            def close(self) -> None:
+                closed.append(True)
+
+        FingersCrossed(Closer()).close()
+        assert closed == [True]
+
 
 class TestFileWriter:
     def test_write_to_file(self) -> None:
@@ -1084,6 +1391,43 @@ class TestFileWriter:
         h = FileWriter("/tmp/nonexistent/test.log", delay=True)
         record = make_record_with_context()
         assert h(record) is record
+
+    def test_creates_nested_directories(self, tmp_path: Path) -> None:
+        path = tmp_path / "nested" / "deep" / "app.log"
+        h = FileWriter(path, delay=True)
+        h.write("hello")
+        h.close()
+        assert path.read_text(encoding="utf8") == "hello\n"
+
+    def test_custom_terminator(self, tmp_path: Path) -> None:
+        path = tmp_path / "app.log"
+        h = FileWriter(path, delay=True)
+        h.terminator = "---\n"
+        h.write("hello")
+        h.close()
+        assert path.read_text(encoding="utf8") == "hello---\n"
+
+    def test_respects_mode_and_encoding(self, tmp_path: Path) -> None:
+        path = tmp_path / "app.log"
+        path.write_text("old", encoding="utf8")
+        h = FileWriter(path, delay=True, mode="w", encoding="utf-16")
+        h.write("héllo")
+        h.close()
+        assert path.read_text(encoding="utf-16") == "héllo\n"
+
+    def test_watch_reopens_after_rotation(self, tmp_path: Path) -> None:
+        path = tmp_path / "app.log"
+        rotated = tmp_path / "app.log.1"
+        h = FileWriter(path, watch=True)
+        try:
+            h(make_record_with_context("first"))
+            path.rename(rotated)
+            h(make_record_with_context("second"))
+        finally:
+            h.close()
+        assert "second" in path.read_text(encoding="utf8")
+        assert "first" not in path.read_text(encoding="utf8")
+        assert "first" in rotated.read_text(encoding="utf8")
 
 
 class TestFileWriterEdgeCases:
@@ -1153,6 +1497,7 @@ class TestAsyncBridge:
     def test_call_with_running_loop(self) -> None:
         async def run() -> None:
             h = AsyncBridge()
+            assert h.loop is asyncio.get_running_loop()
             record = make_record_with_context("async")
             result = h(record)
             assert result is record
@@ -1236,6 +1581,37 @@ class TestAsyncBridge:
         finally:
             loop.close()
 
+    def test_close_ignores_timeout(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from concurrent.futures import Future
+
+        from plainlog import _env
+
+        monkeypatch.setattr(_env, "DEFAULT_WAIT_TIMEOUT", 0.01)
+        loop = asyncio.new_event_loop()
+        try:
+            handler = AsyncBridge(loop=loop)
+            handler._futures.add(Future())
+            handler.close()
+            assert handler._futures == set()
+        finally:
+            loop.close()
+
+    def test_close_propagates_write_error(self) -> None:
+        from concurrent.futures import Future
+
+        loop = asyncio.new_event_loop()
+        try:
+            handler = AsyncBridge(loop=loop)
+            future: Future = Future()
+            future.set_exception(ValueError("boom"))
+            handler._futures.add(future)
+            with pytest.raises(ValueError, match="boom"):
+                handler.close()
+        finally:
+            loop.close()
+
     def test_call_with_done_future(self) -> None:
         collected = []
 
@@ -1265,6 +1641,7 @@ class TestAsyncBridge:
                 time.sleep(0.001)
             # A second call while a done future exists must prune it.
             handler(make_record_with_context("second"))
+            assert len(handler._futures) == 1
             handler.close()
             assert len(collected) == 2
         finally:

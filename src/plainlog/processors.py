@@ -1,8 +1,6 @@
 """
-Processors, formatters and handlers.
-
-Processors transform a log record in the Core thread. Formatters turn a
-record into a string. Handlers are processors that perform output.
+Processors transform a log record in the Core thread. They can add,
+modify and output log records.
 """
 
 from __future__ import annotations

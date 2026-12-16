@@ -214,7 +214,7 @@ configure_log(
 
 log = logger.new()
 log.info("login attempt", username="alice", password="hunter2")
-# -> ... username=alice password=***REDACTED***  (field order may vary)
+# -> ... password=***REDACTED*** username=alice
 ```
 
 ## API Reference

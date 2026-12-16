@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import pathlib
 import sys
@@ -167,6 +168,69 @@ def test_file_profile_writes_to_filename(tmp_path: pathlib.Path) -> None:
 
     assert path.exists()
     assert "to the file" in path.read_text()
+
+
+def test_cloud_profile_emits_single_line_json() -> None:
+    buf = io.StringIO()
+    configure_log(profile="cloud", level="DEBUG", stream=buf)
+    logger.info("cloud message")
+    logger_core.wait_for_processed()
+
+    out = buf.getvalue()
+    assert "\n" not in out.strip()
+    assert json.loads(out)["message"] == "cloud message"
+
+
+def test_json_profile_emits_indented_json() -> None:
+    buf = io.StringIO()
+    configure_log(profile="json", level="DEBUG", stream=buf)
+    logger.info("json message")
+    logger_core.wait_for_processed()
+
+    out = buf.getvalue()
+    assert "\n" in out.strip()
+    assert json.loads(out)["message"] == "json message"
+
+
+def test_fingerscrossed_file_profile_flushes_buffered_records(
+    tmp_path: pathlib.Path,
+) -> None:
+    path = tmp_path / "buffered.log"
+    configure_log(
+        profile="fingerscrossed_file",
+        level="DEBUG",
+        filename=str(path),
+        action_level="ERROR",
+        buffer_size=10,
+    )
+    logger.debug("buffered debug")
+    logger.error("failure")
+    logger_core.wait_for_processed()
+
+    content = path.read_text()
+    assert "buffered debug" in content
+    assert "failure" in content
+
+
+def test_std_handler_develop_profile_installs_root_handler_and_develop_pipeline() -> None:
+    root = logging.getLogger()
+    before = list(root.handlers)
+    buf = io.StringIO()
+
+    try:
+        configure_log(profile="std_handler_develop", level="DEBUG", stream=buf)
+
+        assert [h for h in root.handlers if h not in before], (
+            "expected a stdlib root handler to be installed"
+        )
+        renderer = _find(logger_core.processors, ConsoleRenderer)
+        assert renderer._styles.level_info != ""
+        stream = _find(logger_core.processors, Stream)
+        assert stream._stream is buf
+    finally:
+        for handler in root.handlers:
+            if handler not in before:
+                root.removeHandler(handler)
 
 
 def test_fingerscrossed_profile_kwargs_and_stream() -> None:

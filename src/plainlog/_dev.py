@@ -247,7 +247,10 @@ class ConsoleRenderer:
 
         exc = record.get("exception", None)
 
-        additional_keys = record.keys() - _EXCLUDE_KEYS
+        if self._sort_keys:
+            additional_keys = sorted(record.keys() - _EXCLUDE_KEYS)
+        else:
+            additional_keys = [key for key in record if key not in _EXCLUDE_KEYS]
 
         sio.write(
             " ".join(

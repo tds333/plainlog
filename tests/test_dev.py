@@ -149,10 +149,19 @@ class TestConsoleRenderer:
         out = r(make_record("test message", name=None))["formatted_message"]
         assert out
 
-    def test_sort_keys(self) -> None:
-        r = ConsoleRenderer(sort_keys=False)
-        out = r(make_record("test message", key1="val1", key2=42))["formatted_message"]
-        assert "key1" in out
+    def test_sort_keys_default_sorted(self) -> None:
+        r = ConsoleRenderer(colors=False)
+        out = r(
+            make_record("test message", name="m", zzz="2", aaa="3", mmm="1")
+        )["formatted_message"]
+        assert out.index("aaa=") < out.index("mmm=") < out.index("zzz=")
+
+    def test_sort_keys_false_preserves_record_order(self) -> None:
+        r = ConsoleRenderer(colors=False, sort_keys=False)
+        out = r(
+            make_record("test message", name="m", zzz="2", aaa="3", mmm="1")
+        )["formatted_message"]
+        assert out.index("zzz=") < out.index("aaa=") < out.index("mmm=")
 
     def test_non_string_event(self) -> None:
         r = ConsoleRenderer()
