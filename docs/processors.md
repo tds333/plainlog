@@ -67,10 +67,10 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_record`, then `message`, then `msg`) | — |
 | `WrapStandardHandler` | `name`, `level`, `line`, `function`, `file_path`/`path`, `thread_id`, `thread_name`, `process_id`, `process_name`, `created`, `exception`, the rendered message | — |
 | `FingersCrossed` | `level` | — |
-| `filter_None`, `filter_by_name`, `allow_by_name`, `FilterList` | `name` | — |
-| `filter_by_level`, `WhitelistLevel` | `name`, `level` | — |
+| `filter_None`, `FilterByName`, `AllowByName`, `FilterList` | `name` | — |
+| `FilterByLevel`, `WhitelistLevel` | `name`, `level` | — |
 | `print_processor_error` | `processor_error_message`, `processor_error_name_repr` | — |
-| `redact_fields`, `redact_by_pattern` | every key and value, recursively | masks matching values |
+| `RedactFields`, `RedactByPattern` | every key and value, recursively | masks matching values |
 | `SubProcessor` | the whole record (a copy) | whatever its child processors write |
 
 !!! note
@@ -129,13 +129,13 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 |-----------|-------------|
 | `format_message` | Helper that fills ``record["message"]`` from ``msg`` and the record's fields; on Python 3.14+ also interpolates a t-string ``Template`` |
 | `print_processor_error` | Prints a record's processor error to stderr |
-| `redact_fields(*fields, mask="***REDACTED***")` | Masks exact record keys (case-insensitive, recurses into nested dicts and lists) |
-| `redact_by_pattern(*patterns, mask="***REDACTED***")` | Masks record keys containing a substring (case-insensitive, recurses into nested dicts and lists) |
+| `RedactFields(*fields, mask="***REDACTED***")` | Masks exact record keys (case-insensitive, recurses into nested dicts and lists) |
+| `RedactByPattern(*patterns, mask="***REDACTED***")` | Masks record keys containing a substring (case-insensitive, recurses into nested dicts and lists) |
 | `filter_None` | Drops records whose ``name`` is ``None`` |
 | `filter_all` | Drops every record |
-| `filter_by_name("parent")` | Drops records whose name starts with ``parent`` |
-| `allow_by_name("parent")` | Keeps only records whose name starts with ``parent`` |
-| `filter_by_level(level_per_module)` | Per-module minimum levels; ``False`` blocks a module |
+| `FilterByName("parent")` | Drops records whose name starts with ``parent`` |
+| `AllowByName("parent")` | Keeps only records whose name starts with ``parent`` |
+| `FilterByLevel(level_per_module)` | Per-module minimum levels; ``False`` blocks a module |
 | `FilterList(blacklist, whitelist=None)` | Name-based deny/allow list processor |
 | `WhitelistLevel(whitelist)` | Per-module level allow list |
 | `ConsoleRenderer` | Developer-friendly colored line renderer |
@@ -193,7 +193,7 @@ class MyAsyncBridge(AsyncBridge):
 
 ### Redacting Sensitive Fields
 
-`redact_fields` matches exact key names; `redact_by_pattern` matches any key
+`RedactFields` matches exact key names; `RedactByPattern` matches any key
 containing a given substring. Both are case-insensitive and recurse through
 nested dicts and lists, including dicts inside lists. Matching applies to leaf
 values: when a matched key holds a container, the processor descends into it
@@ -208,13 +208,13 @@ import sys
 from plainlog import configure_log, logger
 from plainlog.processors import (
     ConsoleRenderer,
+    RedactByPattern,
     Stream,
-    redact_by_pattern,
 )
 
 configure_log(
     processors=[
-        redact_by_pattern("password", "token", "secret", "api_key"),
+        RedactByPattern("password", "token", "secret", "api_key"),
         ConsoleRenderer(colors=False),
         Stream(sys.stdout),
     ]
@@ -273,13 +273,13 @@ log.info("login attempt", username="alice", password="hunter2")
 
 ### Helper functions
 
-::: plainlog.processors.redact_fields
-::: plainlog.processors.redact_by_pattern
+::: plainlog.processors.RedactFields
+::: plainlog.processors.RedactByPattern
 ::: plainlog.processors.filter_None
 ::: plainlog.processors.filter_all
-::: plainlog.processors.filter_by_name
-::: plainlog.processors.allow_by_name
-::: plainlog.processors.filter_by_level
+::: plainlog.processors.FilterByName
+::: plainlog.processors.AllowByName
+::: plainlog.processors.FilterByLevel
 ::: plainlog.processors.format_message
 ::: plainlog.processors.print_processor_error
 ::: plainlog._utils.get_formatted_record

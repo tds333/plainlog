@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Replaced the `filter_by_name`, `allow_by_name`, and `filter_by_level`
+  processor factories with callable classes `FilterByName`, `AllowByName`, and
+  `FilterByLevel`, and replaced `redact_fields` / `redact_by_pattern` with
+  `RedactFields` / `RedactByPattern`.
 - `JsonFormatter` now includes every serializable record field by default and
   accepts `exclude_keys` instead of `additional_keys`. Non-serializable values
   are skipped.

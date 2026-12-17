@@ -7,7 +7,7 @@
 from time import time
 
 from plainlog import configure_log, logger
-from plainlog.processors import filter_by_name
+from plainlog.processors import FilterByName
 from plainlog.warnings import capture_warnings
 
 capture_warnings(True)
@@ -251,7 +251,7 @@ def main4():
     lc.do()
     lc.do_context()
     # processors are configured via configure_log(processors=[...]), e.g.
-    # configure_log(processors=[filter_by_name("LoggerClass")])
+    # configure_log(processors=[FilterByName("LoggerClass")])
     log.debug("with")
     log.new("LoggerClass").info("should filter")
     with log.contextualize(some_ctx="my context info"):

@@ -33,63 +33,62 @@ from ._utils import (
 )
 
 
-def _redact(mask: str, matches: Callable[[str], bool]) -> Callable[[Record], Record]:
-    def redact_value(key: Any, value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: redact_value(k, v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [redact_value(None, item) for item in value]
-        if isinstance(value, tuple):
-            return tuple(redact_value(None, item) for item in value)
-        if isinstance(key, str) and matches(key):
-            return mask
-        return value
-
-    def redactor(record: Record) -> Record:
-        record = redact_value(None, record)
-        return record
-
-    return redactor
+def _redact_value(
+    key: Any, value: Any, mask: str, matches: Callable[[str], bool]
+) -> Any:
+    if isinstance(value, dict):
+        return {k: _redact_value(k, v, mask, matches) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_value(None, item, mask, matches) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_value(None, item, mask, matches) for item in value)
+    if isinstance(key, str) and matches(key):
+        return mask
+    return value
 
 
-def redact_fields(
-    *fields: Any, mask: str = "***REDACTED***"
-) -> Callable[[Record], Record]:
-    """Return a processor that masks fields whose names exactly match.
+class RedactFields:
+    """Mask record fields whose names exactly match.
 
     Matching is case-insensitive and recurses through nested dictionaries and
-    lists.
+    lists as well as tuples.
 
     Args:
         *fields: Field names to mask.
         mask: Replacement value for masked fields.
-
-    Returns:
-        A processor callable.
     """
 
-    names = {str(field).lower() for field in fields}
-    return _redact(mask, lambda key: key.lower() in names)
+    def __init__(self, *fields: Any, mask: str = "***REDACTED***") -> None:
+        self._names = {str(field).lower() for field in fields}
+        self._mask = mask
+
+    def _matches(self, key: str) -> bool:
+        return key.lower() in self._names
+
+    def __call__(self, record: Record) -> Record:
+        return _redact_value(None, record, self._mask, self._matches)
 
 
-def redact_by_pattern(
-    *patterns: Any, mask: str = "***REDACTED***"
-) -> Callable[[Record], Record]:
-    """Return a processor that masks fields whose names contain a pattern.
+class RedactByPattern:
+    """Mask record fields whose names contain a pattern.
 
     Matching is case-insensitive and recurses through nested dictionaries and
-    lists.
+    lists as well as tuples.
 
     Args:
         *patterns: Substrings to match against field names.
         mask: Replacement value for masked fields.
-
-    Returns:
-        A processor callable.
     """
 
-    needles = tuple(str(pattern).lower() for pattern in patterns)
-    return _redact(mask, lambda key: any(needle in key.lower() for needle in needles))
+    def __init__(self, *patterns: Any, mask: str = "***REDACTED***") -> None:
+        self._patterns = tuple(str(pattern).lower() for pattern in patterns)
+        self._mask = mask
+
+    def _matches(self, key: str) -> bool:
+        return any(needle in key.lower() for needle in self._patterns)
+
+    def __call__(self, record: Record) -> Record:
+        return _redact_value(None, record, self._mask, self._matches)
 
 
 # Filter, are processors, but do not modify record, only return {} if filtered out
@@ -123,62 +122,56 @@ def filter_all(record: Record) -> Record:
     return {}
 
 
-def filter_by_name(parent: str) -> Callable[[Record], Record]:
-    """Return a processor that drops records whose name starts with *parent*.
+class FilterByName:
+    """Drop records whose name is ``None`` or starts with *parent*.
 
     Args:
         parent: Prefix to match against the record's ``name``.
-
-    Returns:
-        A processor callable.
     """
 
-    def namefilter(record: Record) -> Record:
+    def __init__(self, parent: str) -> None:
+        self._parent = parent
+
+    def __call__(self, record: Record) -> Record:
         name = record["name"]
-        if name is None:
-            return {}
-        elif name.startswith(parent):
+        if name is None or name.startswith(self._parent):
             return {}
         return record
 
-    return namefilter
 
-
-def allow_by_name(parent: str) -> Callable[[Record], Record]:
-    """Return a processor that keeps only records whose name starts with *parent*.
+class AllowByName:
+    """Keep only records whose name starts with *parent*.
 
     Args:
         parent: Prefix to match against the record's ``name``.
-
-    Returns:
-        A processor callable.
     """
 
-    def allow_name(record: Record) -> Record:
+    def __init__(self, parent: str) -> None:
+        self._parent = parent
+
+    def __call__(self, record: Record) -> Record:
         name = record["name"]
-        if name and name.startswith(parent):
+        if name and name.startswith(self._parent):
             return record
         return {}
 
-    return allow_name
 
-
-def filter_by_level(level_per_module: Dict[str, Any]) -> Callable[[Record], Record]:
-    """Return a per-module minimum-level filter.
+class FilterByLevel:
+    """Per-module minimum-level filter.
 
     Args:
         level_per_module: Mapping from module name to minimum level. Use
             ``False`` to block a module entirely.
-
-    Returns:
-        A processor callable.
     """
 
-    def levelfilter(record: Record) -> Record:
+    def __init__(self, level_per_module: Dict[str, Any]) -> None:
+        self._level_per_module = level_per_module
+
+    def __call__(self, record: Record) -> Record:
         name = record["name"]
 
         while name:
-            level = level_per_module.get(name, None)
+            level = self._level_per_module.get(name, None)
             if level is False:
                 return {}
             if level is not None:
@@ -188,8 +181,6 @@ def filter_by_level(level_per_module: Dict[str, Any]) -> Callable[[Record], Reco
             name = name[:index] if index != -1 else ""
 
         return record
-
-    return levelfilter
 
 
 _PARTITION_CACHE_SIZE = 128

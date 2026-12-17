@@ -18,27 +18,27 @@ from plainlog._base import Record, RecordException
 from plainlog._logger import LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO
 from plainlog._utils import get_formatted_record
 from plainlog.processors import (
+    AllowByName,
     AsyncBridge,
     ConsoleRenderer,
     FileWriter,
+    FilterByName,
+    FilterByLevel,
     FilterList,
     FingersCrossed,
     JsonFormatter,
+    RedactByPattern,
+    RedactFields,
     SimpleFormatter,
     Stream,
     SubProcessor,
     WhitelistLevel,
     WrapStandardHandler,
-    allow_by_name,
     eval_lambda,
     filter_all,
-    filter_by_level,
-    filter_by_name,
     filter_None,
     format_message,
     print_processor_error,
-    redact_by_pattern,
-    redact_fields,
 )
 from tests.helpers import make_record, make_record_with_context
 
@@ -60,70 +60,70 @@ class BaseHandler:
 class TestRedactFields:
     def test_redacts_exact_key(self) -> None:
         r = make_record(username="alice", password="hunter2")
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["password"] == "***REDACTED***"
         assert result["username"] == "alice"
 
     def test_case_insensitive(self) -> None:
         r = make_record(Password="hunter2")
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["Password"] == "***REDACTED***"
 
     def test_recurses_into_nested_dicts(self) -> None:
         r = make_record(auth={"password": "hunter2", "user": "alice"})
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["auth"]["password"] == "***REDACTED***"
         assert result["auth"]["user"] == "alice"
 
     def test_custom_mask(self) -> None:
         r = make_record(password="hunter2")
-        redactor = redact_fields("password", mask="<hidden>")
+        redactor = RedactFields("password", mask="<hidden>")
         result = redactor(r)
         assert result["password"] == "<hidden>"
 
     def test_does_not_match_substring(self) -> None:
         r = make_record(user_password="hunter2")
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["user_password"] == "hunter2"
 
     def test_recurses_into_deeply_nested_dicts(self) -> None:
         r = make_record(a={"b": {"password": "hunter2"}})
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["a"]["b"]["password"] == "***REDACTED***"
 
     def test_recurses_into_lists(self) -> None:
         r = make_record(users=[{"password": "hunter2"}, {"user": "alice"}])
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["users"][0]["password"] == "***REDACTED***"
         assert result["users"][1]["user"] == "alice"
 
     def test_recurses_into_tuples(self) -> None:
         r = make_record(items=({"password": "hunter2"},))
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["items"][0]["password"] == "***REDACTED***"
 
     def test_matching_container_key_is_not_masked(self) -> None:
         r = make_record(credentials={"user": "alice"})
-        redactor = redact_fields("credentials")
+        redactor = RedactFields("credentials")
         result = redactor(r)
         assert result["credentials"] == {"user": "alice"}
 
     def test_masks_matching_leaf_inside_matching_container(self) -> None:
         r = make_record(credentials={"password": "hunter2"})
-        redactor = redact_fields("credentials", "password")
+        redactor = RedactFields("credentials", "password")
         result = redactor(r)
         assert result["credentials"]["password"] == "***REDACTED***"
 
     def test_redacts_multiple_fields(self) -> None:
         r = make_record(password="p", token="t", user="alice")
-        redactor = redact_fields("password", "token")
+        redactor = RedactFields("password", "token")
         result = redactor(r)
         assert result["password"] == "***REDACTED***"
         assert result["token"] == "***REDACTED***"
@@ -132,35 +132,35 @@ class TestRedactFields:
     def test_non_string_key_does_not_raise(self) -> None:
         r = make_record(password="hunter2")
         r[42] = "value"
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["password"] == "***REDACTED***"
         assert result[42] == "value"  # type: ignore
 
     def test_no_args_is_noop(self) -> None:
         r = make_record(password="hunter2")
-        redactor = redact_fields()
+        redactor = RedactFields()
         result = redactor(r)
         assert result["password"] == "hunter2"
 
     def test_does_not_mutate_caller_nested_dict(self) -> None:
         caller = {"password": "hunter2"}
         r = make_record(config=caller)
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert caller == {"password": "hunter2"}
         assert result["config"]["password"] == "***REDACTED***"
 
     def test_leaves_record_fields_untouched(self) -> None:
         r = make_record(msg="password=hunter2", name="password")
-        redactor = redact_fields("password")
+        redactor = RedactFields("password")
         result = redactor(r)
         assert result["msg"] == "password=hunter2"
         assert result["name"] == "password"
 
     def test_does_not_mutate_original_record(self) -> None:
         r = make_record(password="hunter2", auth={"password": "secret"})
-        result = redact_fields("password")(r)
+        result = RedactFields("password")(r)
         assert r["password"] == "hunter2"
         assert r["auth"]["password"] == "secret"
         assert result["password"] == "***REDACTED***"
@@ -170,64 +170,64 @@ class TestRedactFields:
 class TestRedactByPattern:
     def test_redacts_matching_substring(self) -> None:
         r = make_record(user_password="hunter2", db_password="secret")
-        redactor = redact_by_pattern("password")
+        redactor = RedactByPattern("password")
         result = redactor(r)
         assert result["user_password"] == "***REDACTED***"
         assert result["db_password"] == "***REDACTED***"
 
     def test_case_insensitive(self) -> None:
         r = make_record(API_KEY="abc123")
-        redactor = redact_by_pattern("api_key")
+        redactor = RedactByPattern("api_key")
         result = redactor(r)
         assert result["API_KEY"] == "***REDACTED***"
 
     def test_recurses_into_nested_dicts(self) -> None:
         r = make_record(auth={"api_token": "abc123", "user": "alice"})
-        redactor = redact_by_pattern("token")
+        redactor = RedactByPattern("token")
         result = redactor(r)
         assert result["auth"]["api_token"] == "***REDACTED***"
         assert result["auth"]["user"] == "alice"
 
     def test_leaves_non_matching_keys(self) -> None:
         r = make_record(username="alice")
-        redactor = redact_by_pattern("password", "token", "secret")
+        redactor = RedactByPattern("password", "token", "secret")
         result = redactor(r)
         assert result["username"] == "alice"
 
     def test_custom_mask(self) -> None:
         r = make_record(secret_key="abc123")
-        redactor = redact_by_pattern("secret", mask="<hidden>")
+        redactor = RedactByPattern("secret", mask="<hidden>")
         result = redactor(r)
         assert result["secret_key"] == "<hidden>"
 
     def test_no_match_returns_equal_record(self) -> None:
         r = make_record()
-        redactor = redact_by_pattern("password")
+        redactor = RedactByPattern("password")
         result = redactor(r)
         assert result == r
 
     def test_recurses_into_deeply_nested_dicts(self) -> None:
         r = make_record(a={"b": {"password": "hunter2"}})
-        redactor = redact_by_pattern("password")
+        redactor = RedactByPattern("password")
         result = redactor(r)
         assert result["a"]["b"]["password"] == "***REDACTED***"
 
     def test_recurses_into_lists(self) -> None:
         r = make_record(users=[{"api_token": "t"}, {"user": "alice"}])
-        redactor = redact_by_pattern("token")
+        redactor = RedactByPattern("token")
         result = redactor(r)
         assert result["users"][0]["api_token"] == "***REDACTED***"
         assert result["users"][1]["user"] == "alice"
 
     def test_recurses_into_tuples(self) -> None:
         r = make_record(items=({"api_token": "t"},))
-        redactor = redact_by_pattern("token")
+        redactor = RedactByPattern("token")
         result = redactor(r)
         assert result["items"][0]["api_token"] == "***REDACTED***"
 
     def test_matching_container_key_is_not_masked(self) -> None:
         r = make_record(api_key={"value": "secret"})
-        redactor = redact_by_pattern("api_key")
+        redactor = RedactByPattern("api_key")
         result = redactor(r)
         assert result["api_key"] == {"value": "secret"}
 
@@ -238,7 +238,7 @@ class TestRedactByPattern:
             secret_key="c",
             user="d",
         )
-        redactor = redact_by_pattern("password", "token", "secret")
+        redactor = RedactByPattern("password", "token", "secret")
         result = redactor(r)
         assert result["user_password"] == "***REDACTED***"
         assert result["api_token"] == "***REDACTED***"
@@ -248,33 +248,33 @@ class TestRedactByPattern:
     def test_non_string_key_does_not_raise(self) -> None:
         r = make_record(password="hunter2")
         r[42] = "value"
-        redactor = redact_by_pattern("password")
+        redactor = RedactByPattern("password")
         result = redactor(r)
         assert result["password"] == "***REDACTED***"
         assert result[42] == "value"  # type: ignore
 
     def test_no_args_is_noop(self) -> None:
         r = make_record(password="hunter2")
-        redactor = redact_by_pattern()
+        redactor = RedactByPattern()
         result = redactor(r)
         assert result["password"] == "hunter2"
 
     def test_does_not_mutate_caller_nested_dict(self) -> None:
         caller = {"api_token": "abc123"}
         r = make_record(config=caller)
-        redactor = redact_by_pattern("token")
+        redactor = RedactByPattern("token")
         result = redactor(r)
         assert caller == {"api_token": "abc123"}
         assert result["config"]["api_token"] == "***REDACTED***"
 
     def test_recurses_into_list_inside_tuple(self) -> None:
         r = make_record(items=([{"api_token": "t"}],))
-        result = redact_by_pattern("token")(r)
+        result = RedactByPattern("token")(r)
         assert result["items"][0][0]["api_token"] == "***REDACTED***"
 
     def test_does_not_mutate_original_record(self) -> None:
         r = make_record(api_token="abc123", auth={"api_token": "secret"})
-        result = redact_by_pattern("token")(r)
+        result = RedactByPattern("token")(r)
         assert r["api_token"] == "abc123"
         assert r["auth"]["api_token"] == "secret"
         assert result["api_token"] == "***REDACTED***"
@@ -318,95 +318,95 @@ class TestFilterAll:
 class TestFilterByName:
     def test_filters_matching_parent(self) -> None:
         r = make_record(name="foo.bar.baz")
-        filt = filter_by_name("foo")
+        filt = FilterByName("foo")
         result = filt(r)
         assert result == {}
 
     def test_passes_non_matching(self) -> None:
         r = make_record(name="other.module")
-        filt = filter_by_name("foo")
+        filt = FilterByName("foo")
         result = filt(r)
         assert result is r
 
     def test_filters_when_name_is_none(self) -> None:
         r = make_record(name=None)
-        filt = filter_by_name("foo")
+        filt = FilterByName("foo")
         assert filt(r) == {}
 
 
 class TestAllowByName:
     def test_allows_matching_parent(self) -> None:
         r = make_record(name="foo.bar.baz")
-        filt = allow_by_name("foo")
+        filt = AllowByName("foo")
         assert filt(r) is r
 
     def test_drops_non_matching(self) -> None:
         r = make_record(name="other.module")
-        filt = allow_by_name("foo")
+        filt = AllowByName("foo")
         assert filt(r) == {}
 
     def test_drops_when_name_is_none(self) -> None:
         r = make_record(name=None)
-        filt = allow_by_name("foo")
+        filt = AllowByName("foo")
         assert filt(r) == {}
 
     def test_drops_when_name_is_empty(self) -> None:
         r = make_record(name="")
-        filt = allow_by_name("foo")
+        filt = AllowByName("foo")
         assert filt(r) == {}
 
 
 class TestFilterByLevel:
     def test_passes_above_level(self) -> None:
         r = make_record(name="test", level=LEVEL_INFO)
-        filt = filter_by_level({"test": 10})
+        filt = FilterByLevel({"test": 10})
         result = filt(r)
         assert result is r
 
     def test_filters_below_level(self) -> None:
         r = make_record(name="test", level=LEVEL_DEBUG)
-        filt = filter_by_level({"test": 20})
+        filt = FilterByLevel({"test": 20})
         result = filt(r)
         assert result == {}
 
     def test_checks_parent_modules(self) -> None:
         r = make_record(name="a.b.c", level=LEVEL_DEBUG)
-        filt = filter_by_level({"a": 20})
+        filt = FilterByLevel({"a": 20})
         result = filt(r)
         assert result == {}
 
     def test_passes_if_level_is_none(self) -> None:
         r = make_record(name="unconfigured", level=LEVEL_DEBUG)
-        filt = filter_by_level({"other": 20})
+        filt = FilterByLevel({"other": 20})
         result = filt(r)
         assert result is r
 
     def test_filters_with_false(self) -> None:
         r = make_record(name="blocked", level=LEVEL_DEBUG)
-        filt = filter_by_level({"blocked": False})
+        filt = FilterByLevel({"blocked": False})
         result = filt(r)
         assert result == {}
 
     def test_filters_nested_module_with_higher_parent_level(self) -> None:
         r = make_record(name="a.b.c", level=LEVEL_DEBUG)
-        filt = filter_by_level({"a": 30})
+        filt = FilterByLevel({"a": 30})
         result = filt(r)
         assert result == {}
 
     def test_exact_module_name(self) -> None:
         r = make_record(name="mymodule", level=LEVEL_DEBUG)
-        filt = filter_by_level({"mymodule": 5})
+        filt = FilterByLevel({"mymodule": 5})
         result = filt(r)
         assert result is r
 
     def test_passes_record_with_none_name(self) -> None:
         r = make_record(name=None, level=LEVEL_DEBUG)
-        filt = filter_by_level({"a": 20})
+        filt = FilterByLevel({"a": 20})
         assert filt(r) is r
 
     def test_parent_level_still_applies_with_lower_child_level(self) -> None:
         r = make_record(name="parent.child", level=15)
-        filt = filter_by_level({"parent": 20, "parent.child": 10})
+        filt = FilterByLevel({"parent": 20, "parent.child": 10})
         assert filt(r) == {}
 
 
