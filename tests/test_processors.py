@@ -438,12 +438,25 @@ class TestFilterList:
 
     def test_partition_caching(self) -> None:
         fm = FilterList(blacklist=["a"])
-        r1 = make_record(name="a.b.c")
-        r2 = make_record(name="a.b.c")
-        fm(r1)
-        cached = fm._partition_cache["a.b.c"]
-        fm(r2)
-        assert fm._partition_cache["a.b.c"] is cached
+        p1 = fm.partition("a.b.c")
+        p2 = fm.partition("a.b.c")
+        assert p1 is p2
+        assert fm._partition.cache_info().hits == 1
+        assert fm._partition.cache_info().maxsize == 128
+
+    def test_partition_cache_evicts_beyond_maxsize(self) -> None:
+        fm = FilterList(blacklist=[])
+        for i in range(129):
+            fm.partition(f"name{i}")
+        fm.partition("name0")
+        assert fm._partition.cache_info().misses == 130
+
+    def test_partition_cache_bound_to_instance(self) -> None:
+        fm1 = FilterList(blacklist=[])
+        fm2 = FilterList(blacklist=[])
+        assert fm1.partition("a.b") is not fm2.partition("a.b")
+        assert fm1._partition.cache_info().misses == 1
+        assert fm2._partition.cache_info().misses == 1
 
     def test_partition(self) -> None:
         fm = FilterList(blacklist=["a"])
@@ -474,14 +487,25 @@ class TestWhitelistLevel:
         r = make_record(name="mymod.sub", level=LEVEL_DEBUG)
         assert wl(r) == {}
 
-    def test_partition_static(self) -> None:
-        parts = WhitelistLevel.partition("a.b.c")
+    def test_partition(self) -> None:
+        wl = WhitelistLevel({"a": 10})
+        parts = wl.partition("a.b.c")
         assert parts == {"a", "a.b", "a.b.c"}
 
     def test_partition_cached(self) -> None:
-        p1 = WhitelistLevel.partition("x.y.z")
-        p2 = WhitelistLevel.partition("x.y.z")
+        wl = WhitelistLevel({"x": 10})
+        p1 = wl.partition("x.y.z")
+        p2 = wl.partition("x.y.z")
         assert p1 is p2
+        assert wl._partition.cache_info().hits == 1
+        assert wl._partition.cache_info().maxsize == 128
+
+    def test_partition_cache_bound_to_instance(self) -> None:
+        wl1 = WhitelistLevel({"x": 10})
+        wl2 = WhitelistLevel({"x": 10})
+        assert wl1.partition("x.y") is not wl2.partition("x.y")
+        assert wl1._partition.cache_info().misses == 1
+        assert wl2._partition.cache_info().misses == 1
 
     def test_overlapping_entries_all_apply(self) -> None:
         wl = WhitelistLevel({"parent": 10, "parent.child": 30})

@@ -28,11 +28,11 @@ test-all: ## Run tests in all supporte Python versions
 	done
 
 .PHONY: lint
-lint: ## Run all checks 
+lint: ## Run code checks 
 	uvx ruff check $(SRC_DIR)
 
 .PHONY: type-check
-type-check: ## Type check with
+type-check: ## Run type checks
 	uvx ty check $(SRC_DIR)
 
 .PHONY: format

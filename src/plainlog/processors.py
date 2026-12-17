@@ -192,6 +192,9 @@ def filter_by_level(level_per_module: Dict[str, Any]) -> Callable[[Record], Reco
     return levelfilter
 
 
+_PARTITION_CACHE_SIZE = 128
+
+
 def _split_name(name: str) -> set:
     """Return the dotted prefixes of *name* (``a.b.c`` → ``{a, a.b, a.b.c}``)."""
     parts = name.split(".")
@@ -216,16 +219,10 @@ class FilterList:
     ) -> None:
         self._whitelist = frozenset() if whitelist is None else frozenset(whitelist)
         self._blacklist = frozenset(blacklist)
-        self._partition_cache: dict = {}
+        self._partition = lru_cache(maxsize=_PARTITION_CACHE_SIZE)(_split_name)
 
     def partition(self, name: str) -> set:
-        cached = self._partition_cache.get(name)
-        if cached is not None:
-            return cached
-        part_set = _split_name(name)
-        self._partition_cache[name] = part_set
-
-        return part_set
+        return self._partition(name)
 
     def __call__(self, record: Record) -> Record:
         name = record["name"]
@@ -257,11 +254,10 @@ class WhitelistLevel:
     def __init__(self, whitelist: Dict[str, int]) -> None:
         self._whitelist_names = frozenset(whitelist)
         self._whitelist_levels = whitelist
+        self._partition = lru_cache(maxsize=_PARTITION_CACHE_SIZE)(_split_name)
 
-    @staticmethod
-    @lru_cache
-    def partition(name: str) -> set:
-        return _split_name(name)
+    def partition(self, name: str) -> set:
+        return self._partition(name)
 
     def __call__(self, record: Record) -> Record:
         name = record["name"]
