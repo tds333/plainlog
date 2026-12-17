@@ -301,6 +301,10 @@ def timestamper(record: Record) -> Record:
 def format_message(record: Record) -> Record:
     """Fill ``record["message"]`` from ``msg`` when it is missing.
 
+    On Python 3.14+ a :class:`string.templatelib.Template` ``msg`` is
+    interpolated; string messages are formatted with ``str.format`` using the
+    record's fields, and other values are converted with ``str()``.
+
     Args:
         record: Log record to update.
 

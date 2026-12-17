@@ -12,8 +12,7 @@ import sys
 from time import time
 
 from plainlog import configure_log, logger
-from plainlog._base import Record
-from plainlog.processors import Stream
+from plainlog.processors import Stream, format_message
 from plainlog.warnings import capture_warnings
 
 try:
@@ -23,38 +22,13 @@ except ImportError:
     sys.exit(1)
 
 
-def f(template: templatelib.Template) -> str:
-    parts = []
-    for item in template:
-        match item:
-            case str() as s:
-                parts.append(s)
-            case templatelib.Interpolation(value, _, conversion, format_spec):
-                value = templatelib.convert(value, conversion)
-                value = format(value, format_spec)
-                parts.append(value)
-    return "".join(parts)
-
-
-def eval_template(record: Record) -> Record:
-    msg = record["msg"]
-    record["message"] = f(msg)
-    return record
-
-
-class EvalTemplatHandler(Stream):
-    def __call__(self, record):
-        record = eval_template(record)
-        return super().__call__(record)
-
-
 capture_warnings(True)
 
 log = logger.new()
 
 
 def main():
-    configure_log(processors=[EvalTemplatHandler()], level="DEBUG")
+    configure_log(processors=[format_message, Stream()], level="DEBUG")
 
     name = "My name"
     log = logger.new()

@@ -9,6 +9,11 @@ from typing import Any, Dict
 
 from ._base import Record
 
+try:
+    from string import templatelib  # ty: ignore[missing-module-member]
+except ImportError:  # pragma: no cover - Python < 3.14
+    templatelib = None  # type: ignore[assignment]
+
 
 def eval_lambda_dict(data: Dict[str, Any]) -> Dict[str, Any]:
     ret = {}
@@ -26,6 +31,8 @@ def eval_lambda_dict(data: Dict[str, Any]) -> Dict[str, Any]:
 def format_msg(record: Dict[str, Any]) -> str:
     msg = record.get("msg", "")
     if not isinstance(msg, str):
+        if templatelib is not None and isinstance(msg, templatelib.Template):
+            return _render_template(msg)
         return str(msg)
 
     try:
@@ -34,6 +41,18 @@ def format_msg(record: Dict[str, Any]) -> str:
         # Not a format template (e.g. literal braces or a missing field):
         # fall back to the raw message instead of dropping the record.
         return msg
+
+
+def _render_template(template: Any) -> str:
+    module: Any = templatelib
+    parts = []
+    for item in template:
+        if isinstance(item, str):
+            parts.append(item)
+        else:
+            value = module.convert(item.value, item.conversion)
+            parts.append(format(value, item.format_spec))
+    return "".join(parts)
 
 
 def get_message(record: Record) -> str:

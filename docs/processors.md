@@ -60,7 +60,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Processor | Reads | Writes |
 |-----------|-------|--------|
-| `format_message` | `msg` and every other field (as `.format()` arguments) | `message` (if missing) |
+| `format_message` | `msg` (a t-string ``Template`` on Python 3.14+, or a string/non-string value) and every other field (as `.format()` arguments) | `message` (if missing) |
 | `SimpleFormatter` | `created`, `message`/`msg`, `exception`, any field named in `fmt` | `formatted_record` |
 | `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, and its `additional_keys` | `formatted_record` (the level is emitted as `level_no`) |
 | `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_record` |
@@ -123,7 +123,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Processor | Description |
 |-----------|-------------|
-| `format_message` | Helper that fills ``record["message"]`` from ``msg`` and the record's fields |
+| `format_message` | Helper that fills ``record["message"]`` from ``msg`` and the record's fields; on Python 3.14+ also interpolates a t-string ``Template`` |
 | `print_processor_error` | Prints a record's processor error to stderr |
 | `redact_fields(*fields, mask="***REDACTED***")` | Masks exact record keys (case-insensitive, recurses into nested dicts and lists) |
 | `redact_by_pattern(*patterns, mask="***REDACTED***")` | Masks record keys containing a substring (case-insensitive, recurses into nested dicts and lists) |
@@ -143,6 +143,10 @@ All of these are available from ``plainlog.processors``.
     `JsonFormatter` and `ConsoleRenderer` all render the message themselves.
     Add it explicitly only when an output processor has no formatter in front
     of it, for example `SubProcessor([format_message, Stream()])`.
+
+    On Python 3.14+ `format_msg` and `format_message` also interpolate a
+    t-string ``Template`` passed as `msg`. On older versions a non-string
+    `msg` is converted with `str()`.
 
 ## Usage
 

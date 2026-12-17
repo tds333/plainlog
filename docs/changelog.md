@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `format_msg` and `format_message` now interpolate t-string `msg` values
+  (`string.templatelib.Template`) on Python 3.14+, so formatters and the
+  default pipeline render them automatically.
 - Dropped Python 3.10 support. Python 3.11 is now the minimum supported
   version.
 - Renamed the `formatted_message` record key to `formatted_record` and the

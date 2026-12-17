@@ -677,6 +677,31 @@ class TestFormatMessage:
         log_record = make_record_with_context("hello {missing}")
         assert format_message(log_record)["message"] == "hello {missing}"
 
+    def test_format_message_missing_msg_uses_empty_string(self) -> None:
+        log_record = make_record_with_context("unused")
+        del log_record["msg"]
+        assert format_message(log_record)["message"] == ""
+
+    def test_format_message_interpolates_template(self) -> None:
+        templatelib = pytest.importorskip("string.templatelib")
+        template = templatelib.Template(
+            "hello ",
+            templatelib.Interpolation("world", "name", "r", ""),
+            " ",
+            templatelib.Interpolation(3, "n", None, ">3"),
+        )
+        log_record = make_record_with_context(template)
+        result = format_message(log_record)
+        assert result["message"] == "hello 'world'   3"
+        assert result["msg"] is template
+
+    def test_format_message_works_with_simple_formatter(self) -> None:
+        sf = SimpleFormatter()
+        log_record = make_record_with_context("hello")
+        log_record["timestamp"] = datetime.fromtimestamp(FIXED_CREATED, tz=timezone.utc)
+        result = sf(format_message(log_record))
+        assert result["formatted_record"].endswith("hello")
+
 
 def test_get_formatted_record_prefers_formatted_record() -> None:
     record = make_record(msg="raw", message="pretty", formatted_record="final")
