@@ -382,10 +382,11 @@ class JsonFormatter:
 
     Serializes a fixed set of keys (``message``, ``name``, ``created``,
     ``level_name``, ``level_no``, ``process_id``, ``process_name``) plus any
-    keys named in *additional_keys*. User-supplied fields are not included
-    automatically. A record's ``exception`` is serialized as an object with
-    ``type``, ``value``, ``traceback`` (boolean), and ``traceback_text``.
-    The result is stored in ``record["formatted_record"]``.
+    other record fields whose values can be serialized as JSON. Internal
+    bookkeeping fields are skipped, and *exclude_keys* can omit additional
+    fields (including fixed ones). A record's ``exception`` is serialized as
+    an object with ``type``, ``value``, ``traceback`` (boolean), and
+    ``traceback_text``. The result is stored in ``record["formatted_record"]``.
 
     Args:
         converter: Callable used as ``json.dumps(default=...)`` for values
@@ -395,21 +396,22 @@ class JsonFormatter:
         separators: Optional ``(item_separator, key_separator)`` tuple passed
             to ``json.dumps``. Defaults to ``None`` (stdlib defaults).
         sort_keys: Sort object keys in the JSON output. Defaults to ``False``.
-        additional_keys: Record keys to include in addition to the fixed set.
-            Defaults to :attr:`DEFAULT_ADDITIONAL_KEYS` (caller info and
-            process/thread metadata).
+        exclude_keys: Optional iterable of record keys to omit from the output.
     """
 
-    DEFAULT_ADDITIONAL_KEYS = (
-        "file_name",
-        "file_path",
-        "function",
-        "line",
-        "module",
-        "process_id",
-        "process_name",
-        "thread_id",
-        "thread_name",
+    _INTERNAL_KEYS = frozenset(
+        (
+            "level",
+            "msg",
+            "message",
+            "exception",
+            "formatted_record",
+            "caller_info",
+            "exc_info",
+            "processor_error_message",
+            "processor_error_name_repr",
+            "path",
+        )
     )
 
     def __init__(
@@ -418,7 +420,7 @@ class JsonFormatter:
         indent: Optional[int] = None,
         separators: Optional[tuple[str, str]] = None,
         sort_keys: bool = False,
-        additional_keys: Optional[Iterable[str]] = None,
+        exclude_keys: Optional[Iterable[str]] = None,
     ) -> None:
         if converter is None:
             converter = str
@@ -426,10 +428,7 @@ class JsonFormatter:
         self._indent = indent
         self._separators = separators
         self._sort_keys = sort_keys
-        if additional_keys is None:
-            self._additional_keys = self.DEFAULT_ADDITIONAL_KEYS
-        else:
-            self._additional_keys = additional_keys
+        self._exclude_keys = frozenset(() if exclude_keys is None else exclude_keys)
 
     def __call__(self, record: Record) -> Record:
         exception = record.get("exception")
@@ -462,10 +461,20 @@ class JsonFormatter:
         }
         if exception:
             serializable["exception"] = exception
-        for key in self._additional_keys:
-            value = record.get(key)
-            if value is not None:
-                serializable[key] = value
+        for key, value in record.items():
+            if (
+                key in self._exclude_keys
+                or key in serializable
+                or key in self._INTERNAL_KEYS
+            ):
+                continue
+            try:
+                json.dumps(value, default=self._converter, ensure_ascii=False)
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                continue
+            serializable[key] = value
+        for key in self._exclude_keys:
+            serializable.pop(key, None)
         message = json.dumps(
             serializable,
             default=self._converter,

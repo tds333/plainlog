@@ -880,12 +880,35 @@ class TestJsonFormatter:
         result = json.loads(f(record)["formatted_record"])
         assert result["function"] == "CUSTOM"
 
-    def test_custom_additional_keys(self) -> None:
-        f = JsonFormatter(additional_keys=("custom_key",))
+    def test_exclude_keys_removes_extra_and_fixed_keys(self) -> None:
+        f = JsonFormatter(exclude_keys=("secret", "name"))
         record = make_record_with_context("test")
         record["custom_key"] = "val"
+        record["secret"] = "hidden"
         result = json.loads(f(record)["formatted_record"])
         assert result["custom_key"] == "val"
+        assert "secret" not in result
+        assert "name" not in result
+
+    def test_includes_user_fields_automatically(self) -> None:
+        f = JsonFormatter()
+        record = make_record_with_context("test")
+        record["user"] = "alice"
+        record["request"] = {"id": 7}
+        result = json.loads(f(record)["formatted_record"])
+        assert result["user"] == "alice"
+        assert result["request"] == {"id": 7}
+
+    def test_skips_unserializable_values(self) -> None:
+        f = JsonFormatter()
+        circular: list[Any] = []
+        circular.append(circular)
+        record = make_record_with_context("test")
+        record["circular"] = circular
+        record["good"] = "ok"
+        result = json.loads(f(record)["formatted_record"])
+        assert "circular" not in result
+        assert result["good"] == "ok"
 
     def test_exception_includes_traceback_text(self) -> None:
         f = JsonFormatter()
@@ -918,14 +941,13 @@ class TestJsonFormatter:
             indent=2,
             separators=(",", ": "),
             sort_keys=True,
-            additional_keys=("z_key", "a_key"),
         )
         record = make_record_with_context("test", z_key="z", a_key="a")
         out = f(record)["formatted_record"]
         assert "\n" in out
         assert out.index('"a_key"') < out.index('"z_key"')
 
-    def test_default_additional_keys_included_and_none_skipped(self) -> None:
+    def test_default_includes_caller_fields_and_none_values(self) -> None:
         f = JsonFormatter()
         record = make_record_with_context("test")
         record["file_name"] = "app.py"
@@ -934,10 +956,10 @@ class TestJsonFormatter:
         result = json.loads(f(record)["formatted_record"])
         assert result["file_name"] == "app.py"
         assert result["line"] == 3
-        assert "module" not in result
+        assert result["module"] is None
 
     def test_default_converter_stringifies_values(self) -> None:
-        f = JsonFormatter(additional_keys=("obj",))
+        f = JsonFormatter()
         record = make_record_with_context("test")
         record["obj"] = object()
         result = json.loads(f(record)["formatted_record"])

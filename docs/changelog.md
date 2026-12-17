@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `JsonFormatter` now includes every serializable record field by default and
+  accepts `exclude_keys` instead of `additional_keys`. Non-serializable values
+  are skipped.
 - `format_msg` and `format_message` now interpolate t-string `msg` values
   (`string.templatelib.Template`) on Python 3.14+, so formatters and the
   default pipeline render them automatically.
