@@ -74,8 +74,8 @@ def test_configure_log_combines_processors_and_profile() -> None:
     configure_log(profile="default", processors=[marker], level="DEBUG")
 
     processors = logger_core.processors
-    assert processors[-1] is marker
-    assert isinstance(processors[0], SimpleFormatter)
+    assert processors[0] is marker
+    assert isinstance(processors[1], SimpleFormatter)
 
 
 def test_configure_log_invalid_name() -> None:
@@ -212,7 +212,9 @@ def test_fingerscrossed_file_profile_flushes_buffered_records(
     assert "failure" in content
 
 
-def test_std_handler_develop_profile_installs_root_handler_and_develop_pipeline() -> None:
+def test_std_handler_develop_profile_installs_root_handler_and_develop_pipeline() -> (
+    None
+):
     root = logging.getLogger()
     before = list(root.handlers)
     buf = io.StringIO()

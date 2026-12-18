@@ -55,11 +55,11 @@ def _fingerscrossed(**kwargs: Any) -> Processors:
     )
 
     stream = kwargs.get("stream", sys.stderr)
-    handler = _make_fingerscrossed(Stream(stream), kwargs)
+    fingerscrossed = _make_fingerscrossed(Stream(stream), kwargs)
 
     processors = [
         ConsoleRenderer(colors=True),
-        handler,
+        fingerscrossed,
         print_processor_error,
     ]
 
@@ -94,8 +94,8 @@ def _fingerscrossed_file(**kwargs: Any) -> Processors:
     filename = kwargs.get("filename", "plainlog.log")
     fmt = kwargs.get("format")
 
-    handler = _make_fingerscrossed(FileWriter(filename, watch=True), kwargs)
-    return [SimpleFormatter(fmt), handler]
+    fingerscrossed = _make_fingerscrossed(FileWriter(filename, watch=True), kwargs)
+    return [SimpleFormatter(fmt), fingerscrossed]
 
 
 def _develop_no_color(**kwargs: Any) -> Processors:
@@ -197,12 +197,12 @@ def configure_log(
         profile_processors = profile_(**kwargs)
 
     log_processors: Optional[list[UniversalProcessorProtocol]] = None
-    if profile_processors is not None:
-        log_processors = [*profile_processors]
-        if processors is not None:
-            log_processors.extend(processors)
-    elif processors is not None:
+    if processors is not None:
         log_processors = [*processors]
+        if profile_processors is not None:
+            log_processors.extend(profile_processors)
+    elif profile_processors is not None:
+        log_processors = [*profile_processors]
 
     if close_before_configure and log_processors is not None:
         logger_core.close()
