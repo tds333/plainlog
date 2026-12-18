@@ -51,6 +51,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Key | Type | Added by |
 |-----|------|----------|
+| `created_datetime` | `datetime` | `created_datetime` (also created lazily by `SimpleFormatter`) |
 | `message` | `str` | `format_message` or `ConsoleRenderer`, only when it is missing |
 | `formatted_record` | `str` | `SimpleFormatter`, `JsonFormatter` or `ConsoleRenderer` |
 | `processor_error_message` | `str` | The Core, when a processor raises |
@@ -61,7 +62,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | Processor | Reads | Writes |
 |-----------|-------|--------|
 | `format_message` | `msg` (a t-string ``Template`` on Python 3.14+, or a string/non-string value) and every other field (as `.format()` arguments) | `message` (if missing) |
-| `SimpleFormatter` | `created`, `message`/`msg`, `exception`, any field named in `fmt` | `formatted_record` |
+| `SimpleFormatter` | `created`/`created_datetime`, `message`/`msg`, `exception`, any field named in `fmt` | `created_datetime` (if missing), `formatted_record` |
 | `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, every other serializable field, and `exclude_keys` | `formatted_record` (the level is emitted as `level_no`) |
 | `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_record` |
 | `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_record`, then `message`, then `msg`) | — |
@@ -127,6 +128,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Processor | Description |
 |-----------|-------------|
+| `created_datetime` | Helper that fills `record["created_datetime"]` with a UTC `datetime` from `created` when missing |
 | `format_message` | Helper that fills ``record["message"]`` from ``msg`` and the record's fields; on Python 3.14+ also interpolates a t-string ``Template`` |
 | `print_processor_error` | Prints a record's processor error to stderr |
 | `RedactFields(*fields, mask="***REDACTED***")` | Masks exact record keys (case-insensitive, recurses into nested dicts and lists) |
@@ -280,6 +282,7 @@ log.info("login attempt", username="alice", password="hunter2")
 ::: plainlog.processors.FilterByName
 ::: plainlog.processors.AllowByName
 ::: plainlog.processors.FilterByLevel
+::: plainlog.processors.created_datetime
 ::: plainlog.processors.format_message
 ::: plainlog.processors.print_processor_error
 ::: plainlog._utils.get_formatted_record

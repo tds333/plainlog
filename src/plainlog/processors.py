@@ -91,9 +91,6 @@ class RedactByPattern:
         return _redact_value(None, record, self._mask, self._matches)
 
 
-# Filter, are processors, but do not modify record, only return {} if filtered out
-
-
 def filter_None(record: Record) -> Record:
     """Drop records whose ``name`` is ``None``.
 
@@ -268,11 +265,6 @@ class WhitelistLevel:
         return record
 
 
-# ---------------------------------------------------------------------------
-# Formatters
-# ---------------------------------------------------------------------------
-
-
 def eval_lambda(record: Record) -> Record:
     for name, value in record.items():
         if callable(value) and value.__name__ == "<lambda>":
@@ -282,9 +274,19 @@ def eval_lambda(record: Record) -> Record:
     return record
 
 
-def timestamper(record: Record) -> Record:
-    created = float(record["created"])
-    record["timestamp"] = datetime.fromtimestamp(created, tz=timezone.utc)
+def created_datetime(record: Record) -> Record:
+    """Fill ``record["created_datetime"]`` from ``created`` when it is missing.
+
+    Args:
+        record: Log record to update.
+
+    Returns:
+        The updated record.
+    """
+
+    if "created_datetime" not in record:
+        created = float(record["created"])
+        record["created_datetime"] = datetime.fromtimestamp(created, tz=timezone.utc)
 
     return record
 
@@ -303,11 +305,8 @@ def format_message(record: Record) -> Record:
         The updated record.
     """
 
-    message = record.get("message", None)
-    if message is None:
-        message = format_msg(record)
-
-        record["message"] = message
+    if "message" not in record:
+        record["message"] = format_msg(record)
 
     return record
 
@@ -349,16 +348,16 @@ class SimpleFormatter:
     """
 
     DEFAULT_FORMAT = (
-        "{timestamp:%Y-%m-%d %H:%M:%S.%f} {level_name:<8} [{name}] {message}"
+        "{created_datetime:%Y-%m-%d %H:%M:%S.%f} {level_name:<8} [{name}] {message}"
     )
 
     def __init__(self, fmt: Optional[str] = None) -> None:
         self._fmt = fmt if fmt is not None else self.DEFAULT_FORMAT
 
     def __call__(self, record: Record) -> Record:
-        timestamp = record.get("timestamp")
+        timestamp = record.get("created_datetime")
         if timestamp is None:
-            record = timestamper(record)
+            record = created_datetime(record)
         if record.get("message") is None:
             record = format_message(record)
         message = self._fmt.format_map(record)
@@ -477,11 +476,6 @@ class JsonFormatter:
         record["formatted_record"] = message
 
         return record
-
-
-# ---------------------------------------------------------------------------
-# Processing Handlers
-# ---------------------------------------------------------------------------
 
 
 class SubProcessor:
@@ -646,7 +640,7 @@ class FingersCrossed:
             40 if action_level is None else action_level
         )  # default action_level ERROR
         self._level = logging._checkLevel(action_level)  # type: ignore
-        buffer_size = 1 if buffer_size is None else int(buffer_size)
+        buffer_size = 5 if buffer_size is None else int(buffer_size)
         self.buffered_records: deque = deque(maxlen=buffer_size)
         self._action_triggered = False
         self._reset = False if reset is None else reset

@@ -19,6 +19,7 @@
 - Renamed the `formatted_message` record key to `formatted_record` and the
   helper `get_formatted_message` to `get_formatted_record`, avoiding naming
   confusion with `msg` and `message`.
+- Renamed the `timestamp` record key and helper to `created_datetime`.
 
 ### Fixed
 

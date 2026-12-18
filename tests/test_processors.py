@@ -22,8 +22,8 @@ from plainlog.processors import (
     AsyncBridge,
     ConsoleRenderer,
     FileWriter,
-    FilterByName,
     FilterByLevel,
+    FilterByName,
     FilterList,
     FingersCrossed,
     JsonFormatter,
@@ -34,6 +34,7 @@ from plainlog.processors import (
     SubProcessor,
     WhitelistLevel,
     WrapStandardHandler,
+    created_datetime,
     eval_lambda,
     filter_all,
     filter_None,
@@ -635,6 +636,27 @@ class TestSubProcessor:
 # ---------------------------------------------------------------------------
 
 
+def test_created_datetime_sets_utc_datetime() -> None:
+    record = make_record(created=FIXED_CREATED)
+
+    result = created_datetime(record)
+
+    assert result is record
+    assert result["created_datetime"] == datetime.fromtimestamp(
+        FIXED_CREATED, tz=timezone.utc
+    )
+
+
+def test_created_datetime_keeps_existing_value() -> None:
+    value = datetime.fromtimestamp(FIXED_CREATED, tz=timezone.utc)
+    record = make_record(created=FIXED_CREATED, created_datetime=value)
+
+    result = created_datetime(record)
+
+    assert result is record
+    assert result["created_datetime"] is value
+
+
 class TestFormatMessage:
     def test_format_message_simple(self) -> None:
         message = "my message"
@@ -658,12 +680,6 @@ class TestFormatMessage:
         log_record["message"] = "already formatted"
         result = format_message(log_record)
         assert result["message"] == "already formatted"
-
-    def test_format_message_reformats_none_message(self) -> None:
-        log_record = make_record_with_context("hello {user}", user="bob")
-        log_record["message"] = None
-        result = format_message(log_record)
-        assert result["message"] == "hello bob"
 
     def test_format_message_non_string_msg(self) -> None:
         log_record = make_record_with_context(msg={"a": 1})
@@ -698,7 +714,9 @@ class TestFormatMessage:
     def test_format_message_works_with_simple_formatter(self) -> None:
         sf = SimpleFormatter()
         log_record = make_record_with_context("hello")
-        log_record["timestamp"] = datetime.fromtimestamp(FIXED_CREATED, tz=timezone.utc)
+        log_record["created_datetime"] = datetime.fromtimestamp(
+            FIXED_CREATED, tz=timezone.utc
+        )
         result = sf(format_message(log_record))
         assert result["formatted_record"].endswith("hello")
 

@@ -60,7 +60,6 @@ class StdInterceptHandler(logging.Handler):
             "created": record.created,
             "process_id": record.process,
             "process_name": record.processName,
-            # "args": record.args,
             "exception": (
                 RecordException(*record.exc_info) if record.exc_info else None
             ),
