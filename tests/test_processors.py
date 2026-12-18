@@ -883,7 +883,7 @@ class TestJsonFormatter:
             "name": record["name"],
             "created": record["created"],
             "level_name": record["level_name"],
-            "level_no": record["level"],
+            "level": record["level"],
             "process_id": record["process_id"],
             "process_name": record["process_name"],
         }

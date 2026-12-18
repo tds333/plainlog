@@ -371,7 +371,7 @@ class JsonFormatter:
     """Format a record as a JSON string.
 
     Serializes a fixed set of keys (``message``, ``name``, ``created``,
-    ``level_name``, ``level_no``, ``process_id``, ``process_name``) plus any
+    ``level_name``, ``level``, ``process_id``, ``process_name``) plus any
     other record fields whose values can be serialized as JSON. Internal
     bookkeeping fields are skipped, and *exclude_keys* can omit additional
     fields (including fixed ones). A record's ``exception`` is serialized as
@@ -445,7 +445,7 @@ class JsonFormatter:
             "name": record["name"],
             "created": record["created"],
             "level_name": record["level_name"],
-            "level_no": record["level"],
+            "level": record["level"],
             "process_id": record["process_id"],
             "process_name": record["process_name"],
         }
