@@ -62,8 +62,8 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 | Processor | Reads | Writes |
 |-----------|-------|--------|
 | `format_message` | `msg` (a t-string ``Template`` on Python 3.14+, or a string/non-string value) and every other field (as `.format()` arguments) | `message` (if missing) |
-| `SimpleFormatter` | `created`/`created_datetime`, `message`/`msg`, `exception`, any field named in `fmt` | `created_datetime` (if missing), `formatted_record` |
-| `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, every other serializable field, and `exclude_keys` | `formatted_record` (the level is emitted as `level_no`) |
+| `SimpleFormatter` | `created`/`created_datetime`, `message`/`msg`, any field named in `fmt` | `created_datetime` (if missing), `formatted_record` |
+| `JsonFormatter` | `exception`, `message`/`msg`, `name`, `created`, `level_name`, `level`, `process_id`, `process_name`, every other serializable field, and `exclude_keys` | `formatted_record` (the level is emitted as `level`) |
 | `ConsoleRenderer` | `created`, `level_name`, `message`/`msg`, `name`, `exception`, every non-builtin field as an extra | `message` (if missing), `formatted_record` |
 | `Stream`, `FileWriter`, `AsyncBridge` | the rendered message (`formatted_record`, then `message`, then `msg`) | — |
 | `WrapStandardHandler` | `name`, `level`, `line`, `function`, `file_path`/`path`, `thread_id`, `thread_name`, `process_id`, `process_name`, `created`, `exception`, the rendered message | — |
@@ -86,7 +86,7 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 | Formatter | Description |
 |-----------|-------------|
-| [`SimpleFormatter`](#simpleformatter) | Single-line format with timestamp, level and traceback |
+| [`SimpleFormatter`](#simpleformatter) | Single-line format with timestamp, level and message |
 | [`JsonFormatter`](#jsonformatter) | Serializes a record as JSON string |
 
 !!! note
@@ -97,16 +97,16 @@ logger additionally sets `function`, `line`, `path` (a `pathlib.Path`),
 
 !!! note
     `JsonFormatter` serializes a fixed set of keys (`message`, `name`,
-    `created`, `level_name`, `level_no`, `process_id`, `process_name`) plus
+    `created`, `level_name`, `level`, `process_id`, `process_name`) plus
     every other record field whose value can be serialized as JSON using the
-    configured converter. Internal bookkeeping keys (`level`, `msg`,
-    `message`, `exception`, `formatted_record`, `caller_info`, `exc_info`,
-    processor error fields, and `path`) are skipped to avoid duplicates. Use
-    `exclude_keys=[...]` to omit additional fields from the output; it can also
-    suppress fixed fields. Values that fail serialization are skipped, and
-    present `None` values are included. Exception payloads contain the
-    exception `type` and `value`, a `traceback` boolean, and the rendered
-    stack trace as `traceback_text` (`null` when no traceback is available).
+    configured converter. Internal bookkeeping keys (`msg`, `formatted_record`,
+    `caller_info`, `exc_info`, processor error fields, and `path`) are skipped
+    to avoid duplicates. Use `exclude_keys=[...]` to omit additional fields
+    from the output; it can also suppress fixed fields. Values that fail
+    serialization are skipped, and present `None` values are included.
+    Exception payloads contain the exception `type` and `value`, a `traceback`
+    boolean, and the rendered stack trace as `traceback_text` (`null` when no
+    traceback is available).
 
 ### Output Handlers
 

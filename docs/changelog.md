@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.12.0 - 2026-12-18
 
 ### Changed
 
@@ -10,7 +10,7 @@
   `RedactFields` / `RedactByPattern`.
 - `JsonFormatter` now includes every serializable record field by default and
   accepts `exclude_keys` instead of `additional_keys`. Non-serializable values
-  are skipped.
+  are skipped. The numeric level is emitted as `level` instead of `level_no`.
 - `format_msg` and `format_message` now interpolate t-string `msg` values
   (`string.templatelib.Template`) on Python 3.14+, so formatters and the
   default pipeline render them automatically.
@@ -19,6 +19,7 @@
 - Renamed the `formatted_message` record key to `formatted_record` and the
   helper `get_formatted_message` to `get_formatted_record`, avoiding naming
   confusion with `msg` and `message`.
+- `FingersCrossed` now defaults to a buffer size of 5 instead of 1.
 - Renamed the `timestamp` record key and helper to `created_datetime`.
 
 ### Fixed
@@ -28,9 +29,6 @@
   `configure_log()`/`Core.configure()` calls cannot raise
   `RuntimeError: thread already started`. The lock is re-armed in a forked
   child.
-- `SimpleFormatter` (the `default` profile) now appends the exception
-  traceback, matching stdlib `Formatter`. Previously `logger.exception(...)`
-  printed only the message.
 - `JsonFormatter` exception payloads now include the rendered stack trace as
   `traceback_text`, next to the existing `traceback` boolean.
 - `WrapStandardHandler` now forwards `thread_id`, `thread_name`,
@@ -38,6 +36,8 @@
   reporting the Core worker's thread and current time. It no longer suppresses
   tracebacks unconditionally: the stdlib formatter renders them unless the
   plainlog message already contains one.
+- `AsyncBridge` now appends its configured `terminator` to each message before
+  passing it to `write()`.
 
 ## 0.11.0 - 2026-11-07
 

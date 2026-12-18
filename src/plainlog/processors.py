@@ -338,9 +338,7 @@ class SimpleFormatter:
 
     Uses Python ``str.format_map`` syntax; any record field can be used as a
     placeholder (for example ``{name}``, ``{level_name}``, or a user-supplied
-    field). The result is stored in ``record["formatted_record"]``. A
-    record's ``exception`` is rendered as a traceback and appended to the
-    formatted message.
+    field). The result is stored in ``record["formatted_record"]``.
 
     Args:
         fmt: Format string. Defaults to :attr:`DEFAULT_FORMAT`, which renders
@@ -621,7 +619,7 @@ class FingersCrossed:
         action_level: Log level number that triggers the flush.
             Defaults to 40 (ERROR).
         buffer_size: Maximum number of records to buffer.
-            Defaults to 1.
+            Defaults to 5.
         reset: If ``True``, the handler resets after each flush and
             buffers again. Defaults to ``False``.
 
