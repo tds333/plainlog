@@ -7,6 +7,7 @@ from ._base import UniversalProcessorProtocol
 from ._logger import logger_core
 
 Processors = Optional[Iterable[UniversalProcessorProtocol]]
+ProfileFunction = Callable[..., Processors]
 
 
 def _default(**kwargs: Any) -> Processors:
@@ -18,13 +19,14 @@ def _default(**kwargs: Any) -> Processors:
     return [SimpleFormatter(fmt), Stream(stream)]
 
 
-def _develop(colors: bool = True, **kwargs: Any) -> Processors:
+def _develop(**kwargs: Any) -> Processors:
     from .processors import (
         ConsoleRenderer,
         Stream,
         print_processor_error,
     )
 
+    colors: bool = kwargs.get("colors", True)
     stream = kwargs.get("stream", sys.stderr)
     processors = [
         ConsoleRenderer(colors=colors),
@@ -70,9 +72,10 @@ def _cloud(**kwargs: Any) -> Processors:
     return _json(indent=None, **kwargs)
 
 
-def _json(indent: Optional[int] = 2, **kwargs: Any) -> Processors:
+def _json(**kwargs: Any) -> Processors:
     from .processors import JsonFormatter, Stream
 
+    indent = kwargs.get("indent", 2)
     stream = kwargs.get("stream", sys.stderr)
 
     return [JsonFormatter(indent=indent), Stream(stream=stream)]
@@ -110,9 +113,7 @@ def _no_init(**kwargs: Any) -> Processors:
     return None
 
 
-def _std_handler(
-    profile: Callable[..., Processors] = _default, **kwargs: Any
-) -> Processors:
+def _std_handler(profile: ProfileFunction = _default, **kwargs: Any) -> Processors:
     from .std import set_as_root_handler
 
     set_as_root_handler()
@@ -123,7 +124,7 @@ def _std_handler_develop(**kwargs: Any) -> Processors:
     return _std_handler(_develop, **kwargs)
 
 
-_profiles: Dict[str, Callable[..., Processors]] = {
+_profiles: Dict[str, ProfileFunction] = {
     "default": _default,
     "develop": _develop,
     "develop_no_color": _develop_no_color,
@@ -139,7 +140,7 @@ _profiles: Dict[str, Callable[..., Processors]] = {
 }
 
 
-def add_profile(name: str, function: Callable[..., Processors]) -> bool:
+def add_profile(name: str, function: ProfileFunction) -> bool:
     """Register a new logging profile.
 
     Args:
@@ -159,21 +160,22 @@ def add_profile(name: str, function: Callable[..., Processors]) -> bool:
 
 def configure_log(
     *,
-    profile: Optional[str] = None,
     processors: Optional[Iterable[UniversalProcessorProtocol]] = None,
+    profile: Union[None, str, ProfileFunction] = None,
     level: Optional[Union[str, int]] = None,
     close_before_configure: bool = False,
     **kwargs: Any,
 ) -> None:
-    """Configure the global Core and optionally apply a named profile.
+    """Configure the global Core and optionally apply a profile or processor list.
 
     Keyword-only entry point for configuring processors and level; replaces
     the removed per-logger ``configure()`` method.
 
     Args:
-        profile: Optional profile name. When set, the profile function is
-            called with *kwargs* and the processors it returns are applied. A
-            profile returning ``None`` leaves the pipeline unchanged.
+        profile: Optional profile name or callable. A registered name selects
+            a profile from the registry; a callable is called with *kwargs*
+            directly. The profile must return an iterable of processors, or
+            ``None`` to leave the pipeline unchanged.
         processors: Explicit processors to install. When both *processors* and
             a *profile* are given, the profile's processors are appended.
         level: Minimum log level.
@@ -183,18 +185,22 @@ def configure_log(
         **kwargs: Extra arguments forwarded to the profile function.
 
     Raises:
-        ValueError: If *profile* is not a valid profile name.
+        ValueError: If *profile* is a string that is not a valid profile name.
     """
     profile_processors: Processors = None
     if profile is not None:
-        profile_ = _profiles.get(profile)
-        if profile_ is None:
+        profile_func: Optional[ProfileFunction]
+        if isinstance(profile, str):
+            profile_func = _profiles.get(profile)
+        else:
+            profile_func = profile
+        if profile_func is None:
             profile_names = list(_profiles.keys())
             raise ValueError(
                 f"Name {profile!r} is not a valid log profile. "
                 f"Use one of {profile_names!r}"
             )
-        profile_processors = profile_(**kwargs)
+        profile_processors = profile_func(**kwargs)
 
     log_processors: Optional[list[UniversalProcessorProtocol]] = None
     if processors is not None:

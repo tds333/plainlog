@@ -83,6 +83,32 @@ def test_configure_log_invalid_name() -> None:
         configure_log(profile="nonexistent")
 
 
+def test_configure_log_callable_profile() -> None:
+    marker = lambda record: record  # noqa: E731
+    received: dict[str, Any] = {}
+
+    def custom(**kwargs: Any) -> list[Any]:
+        received.update(kwargs)
+        return [marker]
+
+    configure_log(profile=custom, level="DEBUG", foo="bar")
+
+    assert logger_core.processors == (marker,)
+    assert received == {"foo": "bar"}
+
+
+def test_configure_log_callable_profile_returning_none_leaves_pipeline_unchanged() -> (
+    None
+):
+    marker = lambda record: record  # noqa: E731
+    configure_log(processors=[marker], level="DEBUG")
+    before = logger_core.processors
+
+    configure_log(profile=lambda **kwargs: None)
+
+    assert logger_core.processors is before
+
+
 def test_add_profile_new() -> None:
     _profiles.pop("_test_custom", None)
 

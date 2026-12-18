@@ -36,6 +36,20 @@ log = logger.new()
 log.info("ready")
 ```
 
+A profile may also be a callable passed directly. It receives the extra keyword
+arguments and returns a processor iterable, or `None` to leave the pipeline
+unchanged:
+
+```python
+from plainlog import configure_log
+from plainlog.processors import SimpleFormatter, Stream
+
+def my_profile(**kwargs):
+    return [SimpleFormatter(), Stream()]
+
+configure_log(profile=my_profile, level="INFO")
+```
+
 ### Available Profiles
 
 #### Convenience Profiles

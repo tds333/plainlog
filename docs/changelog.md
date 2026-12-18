@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `configure_log()` accepts a profile as either a registered profile name or a
+  callable that receives the extra keyword arguments and returns a processor
+  iterable, or `None` to leave the pipeline unchanged.
 - Replaced the `filter_by_name`, `allow_by_name`, and `filter_by_level`
   processor factories with callable classes `FilterByName`, `AllowByName`, and
   `FilterByLevel`, and replaced `redact_fields` / `redact_by_pattern` with
